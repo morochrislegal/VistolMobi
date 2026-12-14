@@ -1,0 +1,365 @@
+<!doctype html>
+<html data-theme="dark" lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111817">
+  <meta name="description" content="VistoImobi — gestão de vistorias imobiliárias.">
+  <title>VistoImobi | Gestão de vistorias</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="VistoImobi">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="styles.css?v=27b341cd">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><svg class="lucide-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></div>
+      <div class="brand-copy"><strong>VistoImobi</strong><span>Gestão de vistorias</span></div>
+    </div>
+    <label class="global-search">
+      <span aria-hidden="true">⌕</span>
+      <input id="globalSearch" type="search" placeholder="Buscar imóvel, contrato, pessoas, etapa ou etiqueta..." autocomplete="off">
+      <kbd>⌘ K</kbd>
+    </label>
+    <div class="top-actions">
+      <span class="connection-status"><i id="connectionDot"></i><span id="connectionLabel">Salvo neste dispositivo</span></span>
+      <button class="theme-toggle" type="button" data-action="toggle-theme" id="themeToggle" aria-label="Ativar modo noturno" title="Ativar modo noturno"><span aria-hidden="true">☾</span></button>
+      <div class="user-profile"><div class="avatar">AD</div><div><strong>Administrador</strong><small>Equipe de vistorias</small></div></div>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="nav-caption">Principal</div>
+      <button class="nav-item active" data-page="dashboard"><span class="nav-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><span>Visão geral</span></button>
+      <button class="nav-item" data-page="kanban"><span class="nav-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="3" x2="21" y2="3"/><line x1="8" y1="7" x2="17" y2="7"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="17" x2="21" y2="17"/><line x1="3" y1="21" x2="3" y2="21"/></svg></span><span>Kanban de vistorias</span><em id="kanbanNavCount">0</em></button>
+      <button class="nav-item" data-page="inspections"><span class="nav-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M8 6v6h8V6z"/><path d="M16 10h4"/><path d="M12 10h4"/></svg></span><span>Todas as vistorias</span></button>
+      <button class="nav-item" data-page="properties"><span class="nav-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><span>Imóveis</span></button>
+      <div class="nav-caption">Gestão</div>
+      <button class="nav-item" data-page="reports"><span class="nav-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span><span>Relatórios</span></button>
+      <button class="nav-item" data-page="notifications"><span class="nav-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span><span>Notificações</span><em id="notificationNavCount" class="hidden">0</em></button>
+
+      <div class="nav-caption nav-caption-spaced">Configurações</div>
+      <button class="nav-item" data-page="stages"><span class="nav-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.5 5 2.5-5"/><polygon points="2 22 12 14 22 22"/><polyline points="2 12 12 22 22 12"/></svg></span><span>Etapas e prazos</span></button>
+      <button class="nav-item" data-page="tags"><span class="nav-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 17.17l7.17-7.17a2 2 0 0 1 0-2.83l7.17 7.17a2 2 0 0 1 0 2.83z"/><line x1="7" y1="7" x2="7" y2="7"/></svg></span><span>Gerenciar etiquetas</span></button>
+      <button class="nav-item" data-page="team"><span class="nav-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.47"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span>Equipe e acessos</span></button>
+      <button class="nav-item" data-page="data"><span class="nav-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></span><span>Dados e backup</span></button>
+
+      <div class="sidebar-info">
+        <div class="sidebar-info-title"><svg class="lucide-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right:6px"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Armazenamento local</div>
+        <p id="backupStatus">Os dados ficam salvos apenas neste navegador.</p>
+        <button class="button button-small button-secondary sidebar-info-button" type="button" data-action="go-data">Backup e dados</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- DASHBOARD -->
+      <section id="page-dashboard" class="page">
+        <div class="page-heading">
+          <div><div class="eyebrow">Gestão de vistorias</div><h1>Visão geral da operação</h1><p>Acompanhe as vistorias, prazos e atividades da equipe.</p></div>
+          <button class="button button-primary" data-action="new-inspection">＋ Nova vistoria</button>
+        </div>
+        <div id="dataNotice"></div>
+        <div class="metrics-grid" id="dashboardMetrics"></div>
+        <article class="panel dashboard-search-panel">
+          <div class="panel-heading"><div><h2>Busca inteligente de vistorias</h2><p>Pesquise por imóvel, contrato, edifício, unidade, locatário, locador, prestador, responsável, etapa, etiqueta ou observações.</p></div><button class="filter-icon-button" type="button" data-action="toggle-filter-panel" data-target="dashboardSearchContent" aria-controls="dashboardSearchContent" aria-expanded="false" aria-label="Mostrar filtros da busca" title="Mostrar filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.1v5.1l-3.6 1.8v-6.9L4 5z"/></svg></button></div>
+          <div class="panel-body filter-collapsible-content hidden" id="dashboardSearchContent">
+            <div class="dashboard-search-controls">
+              <label class="dashboard-search-input"><span>Pesquisar</span><input class="control" id="dashboardSearch" type="search" placeholder="Digite um nome, código ou palavra-chave..." autocomplete="off"></label>
+              <label class="filter-field"><span>Módulo</span><select class="control" id="dashboardSearchAxis"><option value="">Todos os módulos</option><option value="normal">Normal</option><option value="juridico">Jurídico</option><option value="manutencao">Manutenção</option></select></label>
+              
+              <label class="filter-field"><span>Situação</span><select class="control" id="dashboardSearchStatus"><option value="">Todas as situações</option><option value="active">Ativas</option><option value="late">Atrasadas</option><option value="ontime">No prazo</option><option value="done">Concluídas</option><option value="cancelled">Canceladas</option></select></label>
+              <button class="button button-quiet dashboard-search-clear" type="button" data-action="clear-dashboard-search">Limpar</button>
+            </div>
+            <div class="dashboard-search-results" id="dashboardSearchResults"><div class="search-empty-hint">Digite algo ou selecione um filtro para localizar uma vistoria.</div></div>
+          </div>
+        </article>
+        <div class="dashboard-grid">
+          <article class="panel">
+            <div class="panel-heading"><div><h2>Distribuição por etapa</h2><p>Volume atual em cada fase da vistoria</p></div></div>
+            <div class="panel-body" id="stageChart"></div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><h2>Atenção necessária</h2><p>Prazo vencido ou tempo na etapa excedido</p></div><span class="count-badge danger" id="lateCount">0</span></div>
+            <div class="panel-body" id="attentionList"></div>
+          </article>
+        </div>
+        <article class="panel recent-panel">
+          <div class="panel-heading"><div><h2>Vistorias recentes</h2><p>Últimos registros adicionados</p></div><button class="button button-quiet button-small section-toggle" type="button" data-action="toggle-section" data-target="recentContent" aria-expanded="false">Mostrar <span aria-hidden="true">▾</span></button><button class="button button-quiet" data-action="go-inspections">Ver todas →</button></div>
+          <div class="table-wrap hidden" id="recentContent"><table class="data-table"><thead><tr><th>CÓDIGO</th><th>IMÓVEL</th><th>EIXO</th><th>ETAPA</th><th>PRAZO</th><th>SITUAÇÃO</th></tr></thead><tbody id="recentRows"></tbody></table></div>
+        </article>
+      </section>
+
+      <!-- KANBAN -->
+      <section id="page-kanban" class="page hidden">
+        <div class="page-heading">
+          <div><div class="eyebrow">Acompanhamento</div><h1>Kanban de vistorias</h1><p>Acompanhe as vistorias nos três eixos do processo, por etapa, prazo e etiquetas.</p></div>
+          <button class="button button-primary" data-action="new-inspection">＋ Nova vistoria</button>
+        </div>
+        <div class="filter-panel kanban-filter-panel">
+          <div class="filter-panel-topline"><span class="filter-summary" id="kanbanSummary">0 vistorias</span><button class="button button-quiet button-small section-toggle" type="button" data-action="toggle-section" data-target="kanbanBoard" aria-expanded="false">Jurídico e Manutenção <span aria-hidden="true">▾</span></button><button class="filter-icon-button" type="button" data-action="toggle-filter-panel" data-target="kanbanFilterContent" aria-controls="kanbanFilterContent" aria-expanded="false" aria-label="Mostrar filtros do Kanban" title="Mostrar filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.1v5.1l-3.6 1.8v-6.9L4 5z"/></svg></button></div>
+          <div class="filter-collapsible-content hidden" id="kanbanFilterContent">
+          <div class="kanban-filter-grid">
+            <label class="filter-field"><span>Módulo</span><select class="control" id="kanAxis"><option value="">Todos os módulos</option><option value="normal">Normal</option><option value="juridico">Jurídico</option><option value="manutencao">Manutenção</option></select></label>
+            
+            <label class="filter-field"><span>Edifício</span><select class="control" id="kanBuilding"><option value="">Todos os edifícios</option></select></label>
+            <label class="filter-field"><span>Código do contrato</span><input class="control" id="kanContract" placeholder="Buscar código..."></label>
+            <label class="filter-field"><span>Etiqueta</span><select class="control" id="kanTag"><option value="">Todas as etiquetas</option></select></label>
+          </div>
+          <div class="kanban-filter-footer"><button class="button button-quiet button-small" type="button" data-action="clear-kanban-filters">Limpar filtros</button></div>
+          </div>
+        </div>
+        <div class="kanban-view-toolbar"><div class="workflow-guide"><span class="workflow-guide-dot normal"></span><span>Fluxo normal</span><span class="workflow-guide-separator">·</span><span class="workflow-guide-dot legal"></span><span>Jurídico / Cobrança</span><span class="workflow-guide-separator">·</span><span class="workflow-guide-dot maintenance"></span><span>Manutenção</span></div><div class="view-switch"><button class="button button-small button-secondary is-active" type="button" data-action="kanban-view-board">Quadro Kanban</button><button class="button button-small button-secondary" type="button" data-action="kanban-view-table">Planilha A–Z</button></div></div>
+        <div id="kanbanBoard" class="workflow-board-groups"></div>
+        <article id="kanbanSpreadsheet" class="panel kanban-spreadsheet hidden"><div class="panel-heading"><div><h2>Vistorias filtradas</h2><p>Lista em ordem alfabética, com cabeçalhos clicáveis para ordenar.</p></div><span class="filter-summary" id="kanbanSpreadsheetCount">0 registros</span></div><div class="table-wrap"><table class="data-table spreadsheet-table"><thead><tr><th><button type="button" data-action="sort-kanban" data-sort="building">EDIFÍCIO</button></th><th><button type="button" data-action="sort-kanban" data-sort="apartment">APARTAMENTO</button></th><th><button type="button" data-action="sort-kanban" data-sort="contractCode">CONTRATO</button></th><th><button type="button" data-action="sort-kanban" data-sort="tenant">LOCATÁRIO</button></th><th><button type="button" data-action="sort-kanban" data-sort="landlord">LOCADOR</button></th><th><button type="button" data-action="sort-kanban" data-sort="provider">PRESTADOR</button></th><th><button type="button" data-action="sort-kanban" data-sort="property">IMÓVEL</button></th><th><button type="button" data-action="sort-kanban" data-sort="axis">MÓDULO</button></th><th><button type="button" data-action="sort-kanban" data-sort="stage">ETAPA</button></th><th><button type="button" data-action="sort-kanban" data-sort="due">PRAZO</button></th><th>SITUAÇÃO</th><th></th></tr></thead><tbody id="kanbanSpreadsheetRows"></tbody></table></div></article>
+      </section>
+
+      <!-- ALL INSPECTIONS -->
+      <section id="page-inspections" class="page hidden">
+        <div class="page-heading">
+          <div><div class="eyebrow">Operação</div><h1>Todas as vistorias</h1><p>Consulte, filtre e acompanhe os registros.</p></div>
+          <button class="button button-primary" data-action="new-inspection">＋ Nova vistoria</button>
+        </div>
+        <article class="panel">
+          <div class="panel-heading panel-heading-wrap"><div><h2>Carteira de vistorias</h2><p>Registros operacionais dos imóveis</p></div><button class="filter-icon-button" type="button" data-action="toggle-filter-panel" data-target="inspectionFilterContent" aria-controls="inspectionFilterContent" aria-expanded="false" aria-label="Mostrar filtros das vistorias" title="Mostrar filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.1v5.1l-3.6 1.8v-6.9L4 5z"/></svg></button></div>
+          <div class="filter-collapsible-content hidden inspection-filter-content" id="inspectionFilterContent"><div class="filter-group"><input class="control search-control" id="listSearch" placeholder="Buscar imóvel ou código..."></div></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>CÓDIGO</th><th>IMÓVEL</th><th>EIXO</th><th>ETAPA</th><th>RESPONSÁVEL</th><th>PRAZO</th><th>SITUAÇÃO</th><th></th></tr></thead><tbody id="inspectionRows"></tbody></table></div>
+        </article>
+      </section>
+
+      <!-- PROPERTIES -->
+      <section id="page-properties" class="page hidden">
+        <div class="page-heading">
+          <div><div class="eyebrow">Cadastro operacional</div><h1>Imóveis</h1><p>Cadastre os dados contratuais, a unidade, locatários, locadores e prestadores vinculados a cada imóvel.</p></div>
+          <button class="button button-primary" data-action="new-property">＋ Novo imóvel</button>
+        </div>
+        <article class="panel property-list-panel">
+          <div class="panel-heading panel-heading-wrap"><div><h2>Imóveis cadastrados</h2><p>Os registros ficam ocultos até você solicitar a exibição.</p></div><div class="property-list-heading-actions"><span class="filter-summary" id="propertyCountSummary">0 imóveis</span><button class="button button-secondary button-small property-list-toggle" type="button" data-action="toggle-properties-list" id="propertyListToggle" aria-controls="propertyListContent" aria-expanded="false">Mostrar imóveis</button></div></div>
+          <div class="filter-collapsible-content hidden" id="propertyListContent">
+            <div class="property-search-row"><input class="control search-control" id="propertySearch" placeholder="Buscar código, edifício, locatário..."></div>
+            <div class="table-wrap"><table class="data-table"><thead><tr><th>CONTRATO</th><th>EDIFÍCIO</th><th>APARTAMENTO</th><th>LOCATÁRIO</th><th>LOCADOR</th><th>PRESTADOR</th><th>IDENTIFICAÇÃO / ENDEREÇO</th><th>VISTORIAS</th><th></th></tr></thead><tbody id="propertyRows"></tbody></table></div>
+          </div>
+        </article>
+      </section>
+
+      <!-- REPORTS -->
+      <section id="page-reports" class="page hidden">
+        <div class="page-heading">
+          <div><div class="eyebrow">Análise operacional</div><h1>Relatórios e indicadores</h1><p>Consulte os três módulos em formato de planilha, filtre os registros e acompanhe os indicadores.</p></div>
+          <button class="button button-secondary" data-action="export-report-csv">↓ Exportar relatório filtrado</button>
+        </div>
+        <div class="metrics-grid report-metrics" id="reportMetrics"></div>
+        <article class="panel report-chart-panel">
+          <div class="panel-heading"><div><h2>Distribuição por módulo</h2><p>Quantidade de vistorias no resultado atual dos filtros.</p></div><span class="filter-summary" id="reportChartSummary">0 registros</span></div>
+          <div class="panel-body"><div id="reportChart" class="report-axis-chart"></div></div>
+        </article>
+        <article class="panel report-table-panel">
+          <div class="panel-heading panel-heading-wrap"><div><h2>Planilha de vistorias</h2><p>Ordenação inicial de A a Z por edifício e apartamento. Clique nos cabeçalhos para alterar a ordem.</p></div><div class="report-heading-actions"><span class="filter-summary" id="reportResultCount">0 registros</span><button class="button button-quiet button-small section-toggle" type="button" data-action="toggle-section" data-target="reportTableContent" aria-expanded="false">Mostrar planilha <span aria-hidden="true">▾</span></button><button class="filter-icon-button" type="button" data-action="toggle-filter-panel" data-target="reportFilterContent" aria-controls="reportFilterContent" aria-expanded="false" aria-label="Mostrar filtros do relatório" title="Mostrar filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.1v5.1l-3.6 1.8v-6.9L4 5z"/></svg></button></div></div>
+          <div class="report-filter-panel filter-collapsible-content hidden" id="reportFilterContent">
+            <div class="report-filter-grid">
+              <label class="filter-field report-search-field"><span>Pesquisar</span><input class="control" id="reportSearch" type="search" placeholder="Código, imóvel, pessoas, etapa, serviço..." autocomplete="off"></label>
+              <label class="filter-field"><span>Módulo</span><select class="control" id="reportAxis"><option value="">Todos os módulos</option><option value="normal">Normal</option><option value="juridico">Jurídico</option><option value="manutencao">Manutenção</option></select></label>
+              
+              <label class="filter-field"><span>Etapa</span><select class="control" id="reportStage"><option value="">Todas as etapas</option></select></label>
+              <label class="filter-field"><span>Situação</span><select class="control" id="reportStatus"><option value="">Todas as situações</option><option value="active">Ativas</option><option value="late">Atrasadas</option><option value="stage">Tempo na etapa excedido</option><option value="ontime">No prazo</option><option value="done">Concluídas</option><option value="cancelled">Canceladas</option></select></label>
+              <label class="filter-field"><span>Edifício</span><select class="control" id="reportBuilding"><option value="">Todos os edifícios</option></select></label>
+              <label class="filter-field"><span>Código do contrato</span><input class="control" id="reportContract" placeholder="Buscar contrato..."></label>
+            </div>
+            <div class="report-filter-footer"><span class="filter-summary" id="reportFilterSummary">Todos os registros</span><button class="button button-quiet button-small" type="button" data-action="clear-report-filters">Limpar filtros</button></div>
+          </div>
+          <div class="table-wrap hidden" id="reportTableContent"><table class="data-table report-spreadsheet-table"><thead><tr>
+            <th><button type="button" data-action="sort-report" data-sort="building">EDIFÍCIO</button></th>
+            <th><button type="button" data-action="sort-report" data-sort="apartment">APARTAMENTO</button></th>
+            <th><button type="button" data-action="sort-report" data-sort="contractCode">CONTRATO</button></th>
+            <th><button type="button" data-action="sort-report" data-sort="property">IMÓVEL</button></th>
+            <th><button type="button" data-action="sort-report" data-sort="tenant">LOCATÁRIO</button></th>
+            <th><button type="button" data-action="sort-report" data-sort="landlord">LOCADOR</button></th>
+            <th><button type="button" data-action="sort-report" data-sort="provider">PRESTADOR</button></th>
+            
+            <th><button type="button" data-action="sort-report" data-sort="axis">MÓDULO</button></th>
+            <th><button type="button" data-action="sort-report" data-sort="stage">ETAPA</button></th>
+            <th><button type="button" data-action="sort-report" data-sort="visitDate">DATA</button></th>
+            <th><button type="button" data-action="sort-report" data-sort="due">PRAZO</button></th>
+            <th>SITUAÇÃO</th><th>DETALHES DO MÓDULO</th><th>ETIQUETAS</th><th></th>
+          </tr></thead><tbody id="reportRows"></tbody></table></div>
+        </article>
+      </section>
+
+      <!-- NOTIFICATIONS -->
+      <section id="page-notifications" class="page hidden">
+        <div class="page-heading">
+          <div><div class="eyebrow">Prazos e acompanhamento</div><h1>Central de notificações</h1><p>Receba lembretes recorrentes das vistorias e acompanhe prazos próximos ou vencidos.</p></div>
+          <span class="notification-unread-pill" id="notificationUnreadSummary">0 não lidas</span>
+        </div>
+        <div id="notificationSettings"></div>
+        <article class="panel notification-feed-panel">
+          <div class="panel-heading"><div><h2>Histórico de avisos</h2><p>Notificações geradas para as vistorias cadastradas.</p></div><button class="button button-quiet" type="button" data-action="mark-all-notifications-read">Marcar todas como lidas</button></div>
+          <div class="panel-body notification-feed" id="notificationFeed"></div>
+        </article>
+      </section>
+
+      <!-- STAGES -->
+      <section id="page-stages" class="page hidden">
+        <div class="page-heading"><div><div class="eyebrow">Configuração</div><h1>Etapas e prazos</h1><p>Configure as fases de cada um dos três eixos do processo.</p></div></div>
+        <article class="panel"><div class="panel-heading"><div><h2>Etapas do processo</h2><p>As etapas são organizadas por eixo: fluxo normal, jurídico/cobrança e manutenção.</p></div></div><div class="panel-body" id="stageSettings"></div></article>
+      </section>
+
+      <!-- TAGS -->
+      <section id="page-tags" class="page hidden">
+        <div class="page-heading"><div><div class="eyebrow">Configuração</div><h1>Gerenciar etiquetas</h1><p>Crie classificações coloridas para organizar as vistorias no Kanban e nos relatórios.</p></div></div>
+        <div class="settings-grid">
+          <article class="panel"><div class="panel-heading"><div><h2>Etiquetas cadastradas</h2><p>Veja a categoria, a cor e quantas vistorias usam cada etiqueta.</p></div></div><div class="panel-body"><div class="tag-list tag-management-list" id="tagList"></div></div></article>
+          <article class="panel"><div class="panel-heading"><div><h2 id="tagFormTitle">Nova etiqueta</h2><p>Defina um nome, uma categoria e uma cor para facilitar a identificação.</p></div></div><form class="panel-body form-stack" id="tagForm"><label class="field-label" for="newTagName">Nome da etiqueta</label><input class="control" id="newTagName" maxlength="32" placeholder="Ex.: Aguardando orçamento" required><label class="field-label" for="newTagCategory">Categoria</label><select class="control" id="newTagCategory"><option>Prioridade</option><option>Pendência</option><option>Execução</option><option>Documentação</option><option selected>Geral</option></select><label class="field-label" for="newTagColor">Cor</label><select class="control" id="newTagColor"><option value="blue">Azul</option><option value="sky">Azul-claro</option><option value="green">Verde</option><option value="mint">Verde-claro</option><option value="amber">Amarelo</option><option value="red">Vermelho</option><option value="purple">Roxo</option><option value="slate">Cinza</option></select><div class="tag-form-actions"><button class="button button-primary" id="tagSubmitButton" type="submit">＋ Criar etiqueta</button><button class="button button-secondary hidden" id="cancelTagEditButton" type="button" data-action="cancel-tag-edit">Cancelar edição</button></div></form></article>
+        </div>
+        <div class="hint-card"><strong>Como usar as etiquetas?</strong><span>Na edição de uma vistoria, marque uma ou mais etiquetas. Organize-as por prioridade, pendência, execução, documentação ou classificação geral. O filtro de etiquetas do Kanban permite encontrar rapidamente os registros marcados.</span></div>
+      </section>
+
+      <!-- TEAM -->
+      <section id="page-team" class="page hidden">
+        <div class="page-heading"><div><div class="eyebrow">Configuração</div><h1>Equipe e acessos</h1><p>Perfis previstos para o uso compartilhado do sistema.</p></div></div>
+        <div class="settings-grid team-grid">
+          <article class="panel role-card"><div class="role-icon role-admin"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.47"/></svg></div><h2>Administrador</h2><p>Gerencia configurações, etapas, etiquetas e todas as vistorias.</p><span class="role-label">Acesso total</span></article>
+          <article class="panel role-card"><div class="role-icon role-inspector">⌕</div><h2>Vistoriador</h2><p>Cria e preenche vistorias, registra condições e adiciona observações.</p><span class="role-label">Operação</span></article>
+          <article class="panel role-card"><div class="role-icon role-reviewer"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></div><h2>Revisor</h2><p>Confere os registros e revisa as informações antes da emissão do laudo.</p><span class="role-label">Revisão</span></article>
+        </div>
+        <div class="hint-card"><strong>Nota sobre os acessos</strong><span>Os perfis são ilustrativos nesta versão. Login individual, permissões reais e compartilhamento entre computadores dependem da conexão futura com um servidor.</span></div>
+      </section>
+
+      <!-- DADOS E BACKUP -->
+      <section id="page-data" class="page hidden">
+        <div class="page-heading"><div><div class="eyebrow">Configuração</div><h1>Dados e backup</h1><p>Proteja as informações salvas neste navegador e gerencie a base de demonstração.</p></div></div>
+        <div class="data-grid">
+          <article class="panel">
+            <div class="panel-heading"><div><h2>Backup</h2><p>Exporte todos os dados em um arquivo JSON e restaure quando precisar.</p></div></div>
+            <div class="panel-body data-panel-body">
+              <p class="data-meta" id="dataBackupInfo"></p>
+              <div class="data-actions">
+                <button class="button button-primary" type="button" data-action="export-backup">⇩ Exportar backup (.json)</button>
+                <button class="button button-secondary" type="button" data-action="import-backup">⇧ Importar backup</button>
+                <button class="button button-secondary hidden" type="button" id="restoreSafetyButton" data-action="restore-safety">↶ Restaurar cópia de segurança</button>
+              </div>
+              <input type="file" id="backupFileInput" accept="application/json,.json" class="hidden">
+              <p class="data-meta" id="dataStorageInfo"></p>
+            </div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><h2>Dados de demonstração</h2><p>Registros fictícios para conhecer o sistema. Só podem ser carregados com a base vazia.</p></div></div>
+            <div class="panel-body data-panel-body">
+              <div class="data-actions">
+                <button class="button button-secondary" type="button" id="loadDemoButton" data-action="load-demo">Carregar demonstração</button>
+                <button class="button button-secondary" type="button" id="removeDemoButton" data-action="remove-demo">Remover demonstração</button>
+              </div>
+            </div>
+          </article>
+          <article class="panel data-danger">
+            <div class="panel-heading"><div><h2>Zona de risco</h2><p>Apaga imóveis, vistorias e avisos deste navegador. Etapas, etiquetas e prazos são mantidos.</p></div></div>
+            <div class="panel-body data-panel-body">
+              <div class="data-actions"><button class="button button-secondary button-danger-outline" type="button" data-action="clear-all-data">Apagar todos os dados</button></div>
+              <p class="data-meta">Antes de apagar, o sistema guarda uma cópia de segurança que pode ser restaurada aqui.</p>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- INSPECTION WORKSPACE -->
+  <div class="modal-backdrop hidden" id="inspectionModal" role="dialog" aria-modal="true" aria-labelledby="inspectionModalTitle">
+    <form class="modal modal-inspection" id="inspectionForm">
+      <div class="modal-header inspection-modal-header">
+        <div><div class="eyebrow">Registro operacional</div><h2 id="inspectionModalTitle">Nova vistoria</h2><p>Selecione o imóvel e preencha a condição de cada ambiente e item.</p></div>
+        <button class="icon-button" type="button" data-action="close-modal" aria-label="Fechar">×</button>
+      </div>
+      <div class="modal-body inspection-form-body">
+        <section class="form-section">
+          <div class="form-section-heading"><span class="section-icon blue-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><div><h3>Identificação da vistoria</h3><p>Informações necessárias para organizar o registro.</p></div></div>
+          <div class="form-grid">
+            <div class="form-field"><label for="fProperty">Imóvel cadastrado *</label><select class="control" id="fProperty" required><option value="">Selecione um imóvel</option></select><small class="field-help">O imóvel precisa estar cadastrado em “Imóveis”.</small></div>
+            
+            <div class="form-field form-field-full"><div class="property-summary" id="propertySummary"><span class="summary-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><span>Selecione um imóvel para visualizar o endereço e o tipo.</span></div></div>
+            <div class="form-field"><label for="fVisitDate">Data da vistoria *</label><input class="control" id="fVisitDate" type="date" required></div>
+            <div class="form-field"><label for="fOwner">Responsável / equipe</label><input class="control" id="fOwner" maxlength="80" placeholder="Ex.: Equipe de vistoria A"></div>
+            <div class="form-field"><label for="fAxis">Eixo do processo</label><select class="control" id="fAxis" disabled><option value="normal">Fluxo normal</option><option value="juridico">Jurídico / Cobrança</option><option value="manutencao">Manutenção</option></select></div>
+            <div class="form-field"><label for="fStage">Etapa</label><select class="control" id="fStage"></select></div>
+            <div class="form-field"><label for="fDue">Prazo de conclusão</label><input class="control" id="fDue" type="date"></div>
+            <div class="form-field form-field-full"><label>Etiquetas</label><div class="tag-checklist" id="inspectionTagChoices"></div><small class="field-help">As etiquetas selecionadas aparecerão no cartão do Kanban.</small></div>
+          </div>
+        </section>
+
+        <section class="form-section axis-details-section legal-details-section hidden" id="juridicoDetails">
+          <div class="form-section-heading"><span class="section-icon" style="color:#c94d5a;background:#fff0f1">§</span><div><h3>Informações jurídicas</h3><p>Dados necessários para encaminhar o caso ao jurídico ou à cobrança.</p></div></div>
+          <div class="form-grid">
+            <div class="form-field"><label for="fLegalGuaranteeType">Tipo de fiador / garantia *</label><select class="control" id="fLegalGuaranteeType" required disabled><option value="">Selecione uma opção</option><option>Fiador pessoa física</option><option>Fiador pessoa jurídica</option><option>Seguro-fiança</option><option>Caução</option><option>Título de capitalização</option><option>Sem fiador / sem garantia</option><option>Outro</option></select></div>
+            <div class="form-field"><label for="fLegalGuarantorName">Nome do fiador / garantidor</label><input class="control" id="fLegalGuarantorName" maxlength="140" placeholder="Nome completo ou empresa" disabled></div>
+            <div class="form-field"><label for="fLegalLawyerContact">Contato para o advogado</label><input class="control" id="fLegalLawyerContact" maxlength="140" placeholder="Nome do advogado ou contato" disabled></div>
+            <div class="form-field"><label for="fLegalLawyerPhone">Telefone / e-mail do contato</label><input class="control" id="fLegalLawyerPhone" maxlength="120" placeholder="Telefone ou e-mail" disabled></div>
+            <div class="form-field form-field-full"><label for="fLegalNotes">Resumo e observações jurídicas</label><textarea class="control" id="fLegalNotes" rows="3" maxlength="3000" placeholder="Descreva a pendência, documentos, cobrança ou orientação necessária..." disabled></textarea></div>
+          </div>
+        </section>
+
+        <section class="form-section axis-details-section maintenance-details-section hidden" id="manutencaoDetails">
+          <div class="form-section-heading"><span class="section-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><div><h3>Informações de manutenção</h3><p>Registre a ocorrência, o serviço necessário e quem ficará responsável pela execução.</p></div></div>
+          <div class="form-grid">
+            <div class="form-field form-field-full"><label for="fMaintenanceIssue">O que aconteceu no imóvel? *</label><textarea class="control" id="fMaintenanceIssue" rows="3" maxlength="3000" placeholder="Descreva o dano, defeito ou ocorrência identificada..." required disabled></textarea></div>
+            <div class="form-field form-field-full"><label for="fMaintenanceService">Serviço que deverá ser realizado *</label><input class="control" id="fMaintenanceService" maxlength="180" placeholder="Ex.: reparo hidráulico, pintura, troca de fechadura..." required disabled></div>
+            <div class="form-field"><label for="fMaintenanceProvider">Prestador / responsável pela execução *</label><input class="control" id="fMaintenanceProvider" maxlength="140" placeholder="Empresa ou profissional responsável" required disabled></div>
+            <div class="form-field"><label for="fMaintenanceContact">Contato do prestador</label><input class="control" id="fMaintenanceContact" maxlength="120" placeholder="Telefone ou e-mail" disabled></div>
+            <div class="form-field"><label for="fMaintenanceDate">Previsão do serviço</label><input class="control" id="fMaintenanceDate" type="date" disabled></div>
+            <div class="form-field"><label for="fMaintenanceCost">Orçamento estimado</label><input class="control" id="fMaintenanceCost" maxlength="40" placeholder="Ex.: R$ 450,00" disabled></div>
+            <div class="form-field form-field-full"><label for="fMaintenanceNotes">Observações da manutenção</label><textarea class="control" id="fMaintenanceNotes" rows="3" maxlength="3000" placeholder="Acesso ao imóvel, materiais, autorização, andamento ou resultado do serviço..." disabled></textarea></div>
+          </div>
+        </section>
+
+        <section class="form-section checklist-section">
+          <div class="form-section-heading"><span class="section-icon green-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></span><div><h3>Ambientes e itens vistoriados</h3><p>Avalie cada item e registre observações específicas quando necessário.</p></div><span class="checklist-progress" id="checklistProgress">0 itens avaliados</span></div>
+          <div id="inspectionChecklist" class="inspection-checklist"></div>
+          <div class="add-room-row"><input class="control" id="newRoomName" maxlength="55" placeholder="Nome de outro ambiente (ex.: Depósito)"><button class="button button-secondary" type="button" data-action="add-room">＋ Adicionar ambiente</button></div>
+        </section>
+
+        <section class="form-section observations-section">
+          <div class="form-section-heading"><span class="section-icon sky-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="3" x2="21" y2="3"/><line x1="8" y1="7" x2="17" y2="7"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="17" x2="21" y2="17"/><line x1="3" y1="21" x2="3" y2="21"/></svg></span><div><h3>Observações gerais da vistoria</h3><p>Registre informações importantes que não pertencem a um item específico.</p></div></div>
+          <div class="form-field"><label for="fObservations">Observações gerais</label><textarea class="control observations-control" id="fObservations" rows="5" maxlength="5000" placeholder="Descreva condições gerais do imóvel, orientações, particularidades, ressalvas ou informações relevantes para o laudo..."></textarea><small class="field-help">Este campo será armazenado junto à vistoria e poderá constar no laudo.</small></div>
+        </section>
+      </div>
+      <div class="modal-footer inspection-modal-footer"><span class="save-hint"><i></i> Salvamento neste dispositivo</span><button class="button button-secondary" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Salvar vistoria</button></div>
+    </form>
+  </div>
+
+  <!-- PROPERTY MODAL -->
+  <div class="modal-backdrop hidden" id="propertyModal" role="dialog" aria-modal="true" aria-labelledby="propertyModalTitle">
+    <form class="modal modal-small property-modal" id="propertyForm">
+      <div class="modal-header"><div><h2 id="propertyModalTitle">Novo imóvel</h2><p>Dados contratuais, identificação da unidade e responsáveis vinculados.</p></div><button class="icon-button" type="button" data-action="close-modal">×</button></div>
+      <div class="modal-body form-grid property-form-grid">
+        <div class="form-field"><label for="pContractCode">Código do contrato</label><input class="control" id="pContractCode" placeholder="Ex.: CT-2026-001" maxlength="60"></div>
+        <div class="form-field"><label for="pBuilding">Edifício</label><input class="control" id="pBuilding" placeholder="Nome do edifício" maxlength="100"></div>
+        <div class="form-field"><label for="pApartment">Apartamento / unidade</label><input class="control" id="pApartment" placeholder="Ex.: 1203 / Loja 02" maxlength="40"></div>
+        <div class="form-field"><label for="pTenant">Nome do locatário</label><input class="control" id="pTenant" placeholder="Nome completo" maxlength="120"></div>
+        <div class="form-field"><label for="pLandlord">Nome do locador</label><input class="control" id="pLandlord" placeholder="Nome completo" maxlength="120"></div>
+        <div class="form-field"><label for="pProvider">Prestador do serviço</label><input class="control" id="pProvider" placeholder="Empresa ou profissional" maxlength="120"></div>
+        <div class="form-field"><label for="pName">Identificação do imóvel *</label><input class="control" id="pName" placeholder="Ex.: Apartamento 1203" maxlength="90" required></div>
+        <div class="form-field"><label for="pType">Tipo de imóvel</label><select class="control" id="pType"><option>Apartamento</option><option>Casa</option><option>Sala comercial</option><option>Terreno</option><option>Outro</option></select></div>
+        <div class="form-field form-field-full"><label for="pAddress">Endereço *</label><input class="control" id="pAddress" placeholder="Endereço completo do imóvel" maxlength="160" required></div>
+      </div>
+      <div class="modal-footer"><button class="button button-secondary" type="button" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Salvar imóvel</button></div>
+    </form>
+  </div>
+
+  <!-- DIÁLOGO GENÉRICO (substitui prompt/confirm) -->
+  <div class="modal-backdrop hidden" id="dialogModal" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" aria-describedby="dialogMessage">
+    <form class="modal modal-small modal-dialog" id="dialogForm" novalidate>
+      <div class="modal-header"><div><h2 id="dialogTitle"></h2><p id="dialogMessage" class="dialog-message"></p></div><button class="icon-button" type="button" id="dialogClose" aria-label="Fechar">×</button></div>
+      <div class="modal-body form-grid" id="dialogFields"></div>
+      <div class="modal-footer"><button class="button button-secondary" type="button" id="dialogCancel">Cancelar</button><button class="button button-primary" type="submit" id="dialogConfirm">Confirmar</button></div>
+    </form>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js?v=27b341cd" defer></script>
+</body>
+</html>
