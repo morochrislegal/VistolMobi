@@ -155,38 +155,35 @@ ALTER TABLE public.inspection_reviews ALTER COLUMN organization_id SET NOT NULL;
 -- ADD UNIQUE (organization_id, id) on parent tables for composite FKs
 -- ============================================
 
--- PostgreSQL não aceita ADD CONSTRAINT IF NOT EXISTS: usar DROP + ADD (idempotente).
-ALTER TABLE public.memberships
-  DROP CONSTRAINT IF EXISTS memberships_org_id_unique,
-  ADD CONSTRAINT memberships_org_id_unique UNIQUE (organization_id, id);
-
-ALTER TABLE public.properties
-  DROP CONSTRAINT IF EXISTS properties_org_id_unique,
-  ADD CONSTRAINT properties_org_id_unique UNIQUE (organization_id, id);
-
-ALTER TABLE public.stages
-  DROP CONSTRAINT IF EXISTS stages_org_id_unique,
-  ADD CONSTRAINT stages_org_id_unique UNIQUE (organization_id, id);
-
-ALTER TABLE public.tags
-  DROP CONSTRAINT IF EXISTS tags_org_id_unique,
-  ADD CONSTRAINT tags_org_id_unique UNIQUE (organization_id, id);
-
-ALTER TABLE public.inspections
-  DROP CONSTRAINT IF EXISTS inspections_org_id_unique,
-  ADD CONSTRAINT inspections_org_id_unique UNIQUE (organization_id, id);
-
-ALTER TABLE public.inspection_rooms
-  DROP CONSTRAINT IF EXISTS inspection_rooms_org_id_unique,
-  ADD CONSTRAINT inspection_rooms_org_id_unique UNIQUE (organization_id, id);
-
-ALTER TABLE public.inspection_items
-  DROP CONSTRAINT IF EXISTS inspection_items_org_id_unique,
-  ADD CONSTRAINT inspection_items_org_id_unique UNIQUE (organization_id, id);
-
-ALTER TABLE public.import_batches
-  DROP CONSTRAINT IF EXISTS import_batches_org_id_unique,
-  ADD CONSTRAINT import_batches_org_id_unique UNIQUE (organization_id, id);
+-- PostgreSQL não aceita ADD CONSTRAINT IF NOT EXISTS e DROP CONSTRAINT quebraria
+-- as FKs compostas que dependem destas constraints. Criar apenas se ausente.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'memberships_org_id_unique') THEN
+    ALTER TABLE public.memberships ADD CONSTRAINT memberships_org_id_unique UNIQUE (organization_id, id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'properties_org_id_unique') THEN
+    ALTER TABLE public.properties ADD CONSTRAINT properties_org_id_unique UNIQUE (organization_id, id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'stages_org_id_unique') THEN
+    ALTER TABLE public.stages ADD CONSTRAINT stages_org_id_unique UNIQUE (organization_id, id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tags_org_id_unique') THEN
+    ALTER TABLE public.tags ADD CONSTRAINT tags_org_id_unique UNIQUE (organization_id, id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'inspections_org_id_unique') THEN
+    ALTER TABLE public.inspections ADD CONSTRAINT inspections_org_id_unique UNIQUE (organization_id, id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'inspection_rooms_org_id_unique') THEN
+    ALTER TABLE public.inspection_rooms ADD CONSTRAINT inspection_rooms_org_id_unique UNIQUE (organization_id, id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'inspection_items_org_id_unique') THEN
+    ALTER TABLE public.inspection_items ADD CONSTRAINT inspection_items_org_id_unique UNIQUE (organization_id, id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'import_batches_org_id_unique') THEN
+    ALTER TABLE public.import_batches ADD CONSTRAINT import_batches_org_id_unique UNIQUE (organization_id, id);
+  END IF;
+END $$;
 
 -- ============================================
 -- REPLACE single-column FKs with composite FKs (org_id + ref)
