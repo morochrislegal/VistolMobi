@@ -1,7 +1,7 @@
 {
   "importMap": "./import_map.json",
   "compilerOptions": {
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "deno.ns", "dom", "dom.iterable"],
     "strict": true,
     "noUncheckedIndexedAccess": true
   }

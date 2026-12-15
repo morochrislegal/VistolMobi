@@ -1,4 +1,6 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+type Client = SupabaseClient<any, "public", any>;
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -37,14 +39,16 @@ interface ResponseShape {
 }
 
 function corsHeaders(origin: string | null): HeadersInit {
-  const allowOrigin = origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
-  return {
-    "Access-Control-Allow-Origin": allowOrigin,
+  const headers: Record<string, string> = {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Allow-Credentials": "true",
     "Vary": "Origin",
   };
+  if (origin && ALLOWED_ORIGINS.includes(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
 }
 
 function jsonResponse(body: ResponseShape, status: number, origin: string | null): Response {
@@ -71,7 +75,7 @@ async function getUserFromToken(token: string) {
   return user;
 }
 
-async function getCallerMembership(userClient: ReturnType<typeof createClient>, userId: string) {
+async function getCallerMembership(userClient: Client, userId: string) {
   const { data, error } = await userClient
     .from("memberships")
     .select("organization_id, role, status")
@@ -82,7 +86,7 @@ async function getCallerMembership(userClient: ReturnType<typeof createClient>, 
   return data;
 }
 
-async function getActiveAdminCount(serviceClient: ReturnType<typeof createClient>, orgId: string): Promise<number> {
+async function getActiveAdminCount(serviceClient: Client, orgId: string): Promise<number> {
   const { count, error } = await serviceClient
     .from("memberships")
     .select("*", { count: "exact", head: true })
@@ -94,7 +98,7 @@ async function getActiveAdminCount(serviceClient: ReturnType<typeof createClient
 }
 
 async function auditLog(
-  serviceClient: ReturnType<typeof createClient>,
+  serviceClient: Client,
   orgId: string,
   actorId: string,
   action: string,
@@ -111,14 +115,16 @@ async function auditLog(
     entity_id: entityId,
     new_data: newData,
     old_data: oldData,
-    created_at: new Date().toISOString(),
   });
   if (error) {
     console.warn("Audit log insert failed:", error.message);
   }
 }
 
-async function listAllAuthUsers(serviceClient: ReturnType<typeof createClient>): Promise<Array<{ id: string; email: string }>> {
+async function listAllAuthUsers(
+  serviceClient: Client,
+  targetEmail?: string,
+): Promise<Array<{ id: string; email: string }>> {
   const allUsers: Array<{ id: string; email: string }> = [];
   const pageSize = 1000;
   let page = 1;
@@ -130,7 +136,9 @@ async function listAllAuthUsers(serviceClient: ReturnType<typeof createClient>):
     });
     if (error || !data?.users?.length) break;
     for (const u of data.users) {
-      if (u.email) allUsers.push({ id: u.id, email: u.email });
+      if (!u.email) continue;
+      allUsers.push({ id: u.id, email: u.email });
+      if (targetEmail && u.email.toLowerCase() === targetEmail) return allUsers;
     }
     if (data.users.length < pageSize) break;
     page++;
@@ -200,15 +208,8 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Papel inválido", 400, origin);
       }
 
-      // Check if user already has an active membership in ANY organization
-      const { data: existingMemberships } = await serviceClient
-        .from("memberships")
-        .select("user_id, organization_id, status")
-        .eq("user_id", (await serviceClient.auth.admin.getUserByEmail(email))?.data?.user?.id ?? "");
-
-      // Better: list users by email via admin API
-      const { data: usersByEmail } = await serviceClient.auth.admin.listUsers();
-      const targetAuthUser = usersByEmail?.users?.find((u) => u.email?.toLowerCase() === email);
+      const usersByEmail = await listAllAuthUsers(serviceClient, email);
+      const targetAuthUser = usersByEmail.find((u) => u.email.toLowerCase() === email);
 
       if (targetAuthUser) {
         // Check for existing membership in this org
@@ -404,7 +405,7 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Membro já está inativo", 409, origin);
       }
 
-      if (targetMembership.role === "admin") {
+      if (targetMembership.role === "admin" && targetMembership.status === "active") {
         const adminCount = await getActiveAdminCount(serviceClient, callerOrgId);
         if (adminCount <= 1) {
           return errorResponse("Não é possível desativar o último administrador ativo", 409, origin);
@@ -421,8 +422,21 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Erro ao desativar membro", 500, origin);
       }
 
-      await auditLog(serviceClient, callerOrgId, user.id, "disable", "membership", targetMembership.id, { status: "inactive" }, { status: oldStatus });
-      return jsonResponse({ ok: true, data: { message: "Membro desativado" } }, 200, origin);
+      const isInviteCancellation = oldStatus === "pending";
+      await auditLog(
+        serviceClient,
+        callerOrgId,
+        user.id,
+        isInviteCancellation ? "invite_cancel" : "disable",
+        "membership",
+        targetMembership.id,
+        { status: "inactive" },
+        { status: oldStatus },
+      );
+      return jsonResponse({
+        ok: true,
+        data: { message: isInviteCancellation ? "Convite cancelado" : "Membro desativado" },
+      }, 200, origin);
     }
 
     case "enable": {
