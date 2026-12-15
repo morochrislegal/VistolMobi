@@ -1,27 +1,139 @@
 -- VistoImobi Core Schema
 -- Migration: 20261214230000_vistoimobi_core
--- Creates 17 tables, 3 enums, trigger function, and 3 authorization helpers
+-- Creates 17 tables, 4 enums, trigger function, and 3 authorization helpers.
+-- Fully re-runnable: no DROP TABLE, TRUNCATE, DELETE or RLS disabling.
 
 -- ============================================
--- ENUMS
+-- ENUMS (duplicate-safe)
 -- ============================================
 
-CREATE TYPE public.app_role AS ENUM ('admin', 'vistoriador', 'revisor');
-CREATE TYPE public.member_status AS ENUM ('pending', 'active', 'inactive');
-CREATE TYPE public.inspection_axis AS ENUM ('horizontal', 'vertical');
+DO $$ BEGIN
+  CREATE TYPE public.app_role AS ENUM ('admin', 'vistoriador', 'revisor');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.member_status AS ENUM ('pending', 'active', 'inactive');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.inspection_axis AS ENUM ('horizontal', 'vertical');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.inspection_status AS ENUM ('rascunho', 'em_andamento', 'concluida', 'cancelada');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 -- ============================================
 -- TRIGGER FUNCTION: set_updated_at()
+-- Plain trigger function: no SECURITY DEFINER, no EXECUTE grant.
 -- ============================================
 
 CREATE OR REPLACE FUNCTION public.set_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = public, pg_temp
 AS $$
 BEGIN
   NEW.updated_at = now();
+  RETURN NEW;
+END;
+$$;
+
+-- ============================================
+-- HELPER FUNCTIONS (SECURITY DEFINER, fixed search_path)
+-- ============================================
+
+CREATE OR REPLACE FUNCTION public.current_org_ids()
+RETURNS SETOF uuid
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT m.organization_id
+  FROM public.memberships m
+  WHERE m.user_id = auth.uid()
+    AND m.status = 'active';
+$$;
+
+CREATE OR REPLACE FUNCTION public.has_role(p_user_id uuid, p_roles public.app_role[])
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.memberships m
+    WHERE m.user_id = p_user_id
+      AND m.status = 'active'
+      AND m.role = ANY(p_roles)
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_org_admin(p_user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.memberships m
+    WHERE m.user_id = p_user_id
+      AND m.status = 'active'
+      AND m.role = 'admin'
+  );
+$$;
+
+-- ============================================
+-- TRIGGER FUNCTION: enforce_org_membership()
+-- auth.users has no organization_id, so user references (assigned_to,
+-- reviewer_id, from_user_id, to_user_id, routed_by, inspector_id) cannot use
+-- a composite FK. This trigger checks the referenced user has an active
+-- membership in the same organization as the row.
+-- ============================================
+
+CREATE OR REPLACE FUNCTION public.enforce_org_membership()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_user uuid;
+  v_org uuid;
+BEGIN
+  v_org := NEW.organization_id;
+
+  FOREACH v_user IN ARRAY ARRAY[
+    CASE WHEN TG_TABLE_NAME = 'inspections' THEN NEW.inspector_id END,
+    CASE WHEN TG_TABLE_NAME = 'inspections' THEN NEW.assigned_to END,
+    CASE WHEN TG_TABLE_NAME = 'inspection_reviews' THEN NEW.reviewer_id END,
+    CASE WHEN TG_TABLE_NAME = 'inspection_route_history' THEN NEW.from_user_id END,
+    CASE WHEN TG_TABLE_NAME = 'inspection_route_history' THEN NEW.to_user_id END,
+    CASE WHEN TG_TABLE_NAME = 'inspection_route_history' THEN NEW.routed_by END,
+    CASE WHEN TG_TABLE_NAME = 'inspection_stage_history' THEN NEW.changed_by END,
+    CASE WHEN TG_TABLE_NAME = 'notifications' THEN NEW.user_id END,
+    CASE WHEN TG_TABLE_NAME = 'import_batches' THEN NEW.imported_by END
+  ]
+  LOOP
+    IF v_user IS NULL THEN
+      CONTINUE;
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.memberships m
+      WHERE m.user_id = v_user
+        AND m.organization_id = v_org
+        AND m.status = 'active'
+    ) THEN
+      RAISE EXCEPTION 'user % is not an active member of organization %', v_user, v_org
+        USING ERRCODE = '23514';
+    END IF;
+  END LOOP;
+
   RETURN NEW;
 END;
 $$;
@@ -62,7 +174,8 @@ CREATE TABLE IF NOT EXISTS public.memberships (
   accepted_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (user_id, organization_id)
+  UNIQUE (user_id, organization_id),
+  UNIQUE (organization_id, id)
 );
 
 -- 4. properties
@@ -78,7 +191,8 @@ CREATE TABLE IF NOT EXISTS public.properties (
   version integer NOT NULL DEFAULT 1,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (organization_id, code)
+  UNIQUE (organization_id, code),
+  UNIQUE (organization_id, id)
 );
 
 -- 5. stages
@@ -91,7 +205,8 @@ CREATE TABLE IF NOT EXISTS public.stages (
   is_default boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (organization_id, name)
+  UNIQUE (organization_id, name),
+  UNIQUE (organization_id, id)
 );
 
 -- 6. tags
@@ -102,89 +217,114 @@ CREATE TABLE IF NOT EXISTS public.tags (
   color text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (organization_id, name)
+  UNIQUE (organization_id, name),
+  UNIQUE (organization_id, id)
 );
 
 -- 7. inspections
 CREATE TABLE IF NOT EXISTS public.inspections (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
-  property_id uuid NOT NULL REFERENCES public.properties(id) ON DELETE CASCADE,
+  property_id uuid NOT NULL,
   inspector_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
-  stage_id uuid REFERENCES public.stages(id) ON DELETE SET NULL,
+  assigned_to uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  stage_id uuid,
   title text,
   description text,
   inspection_date date NOT NULL DEFAULT CURRENT_DATE,
   axis public.inspection_axis NOT NULL DEFAULT 'horizontal',
-  status public.app_role NOT NULL DEFAULT 'vistoriador',
+  status public.inspection_status NOT NULL DEFAULT 'rascunho',
+  review_status text NOT NULL DEFAULT 'pendente'
+    CHECK (review_status IN ('pendente', 'aprovado', 'reprovado')),
   version integer NOT NULL DEFAULT 1,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, id),
+  FOREIGN KEY (organization_id, property_id) REFERENCES public.properties (organization_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (organization_id, stage_id) REFERENCES public.stages (organization_id, id) ON DELETE SET NULL
 );
 
 -- 8. inspection_tags
 CREATE TABLE IF NOT EXISTS public.inspection_tags (
-  inspection_id uuid NOT NULL REFERENCES public.inspections(id) ON DELETE CASCADE,
-  tag_id uuid NOT NULL REFERENCES public.tags(id) ON DELETE CASCADE,
-  PRIMARY KEY (inspection_id, tag_id)
+  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  inspection_id uuid NOT NULL,
+  tag_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (inspection_id, tag_id),
+  FOREIGN KEY (organization_id, inspection_id) REFERENCES public.inspections (organization_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (organization_id, tag_id) REFERENCES public.tags (organization_id, id) ON DELETE CASCADE
 );
 
 -- 9. inspection_rooms
 CREATE TABLE IF NOT EXISTS public.inspection_rooms (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  inspection_id uuid NOT NULL REFERENCES public.inspections(id) ON DELETE CASCADE,
+  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  inspection_id uuid NOT NULL,
   name text NOT NULL,
   description text,
   display_order integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, id),
+  FOREIGN KEY (organization_id, inspection_id) REFERENCES public.inspections (organization_id, id) ON DELETE CASCADE
 );
 
 -- 10. inspection_items
 CREATE TABLE IF NOT EXISTS public.inspection_items (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  room_id uuid NOT NULL REFERENCES public.inspection_rooms(id) ON DELETE CASCADE,
+  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  room_id uuid NOT NULL,
   name text NOT NULL,
   description text,
   condition text,
   photos jsonb DEFAULT '[]'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, id),
+  FOREIGN KEY (organization_id, room_id) REFERENCES public.inspection_rooms (organization_id, id) ON DELETE CASCADE
 );
 
 -- 11. inspection_stage_history
 CREATE TABLE IF NOT EXISTS public.inspection_stage_history (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  inspection_id uuid NOT NULL REFERENCES public.inspections(id) ON DELETE CASCADE,
-  from_stage_id uuid REFERENCES public.stages(id) ON DELETE SET NULL,
-  to_stage_id uuid NOT NULL REFERENCES public.stages(id) ON DELETE CASCADE,
+  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  inspection_id uuid NOT NULL,
+  from_stage_id uuid,
+  to_stage_id uuid NOT NULL,
   changed_by uuid NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
   changed_at timestamptz NOT NULL DEFAULT now(),
-  note text
+  note text,
+  FOREIGN KEY (organization_id, inspection_id) REFERENCES public.inspections (organization_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (organization_id, from_stage_id) REFERENCES public.stages (organization_id, id) ON DELETE SET NULL,
+  FOREIGN KEY (organization_id, to_stage_id) REFERENCES public.stages (organization_id, id) ON DELETE CASCADE
 );
 
 -- 12. inspection_route_history
 CREATE TABLE IF NOT EXISTS public.inspection_route_history (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  inspection_id uuid NOT NULL REFERENCES public.inspections(id) ON DELETE CASCADE,
+  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  inspection_id uuid NOT NULL,
   from_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   to_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
   routed_by uuid NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
   routed_at timestamptz NOT NULL DEFAULT now(),
-  note text
+  note text,
+  FOREIGN KEY (organization_id, inspection_id) REFERENCES public.inspections (organization_id, id) ON DELETE CASCADE
 );
 
 -- 13. inspection_reviews
 CREATE TABLE IF NOT EXISTS public.inspection_reviews (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  inspection_id uuid NOT NULL REFERENCES public.inspections(id) ON DELETE CASCADE,
+  organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  inspection_id uuid NOT NULL,
   reviewer_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
   reviewed_at timestamptz NOT NULL DEFAULT now(),
   overall_rating integer CHECK (overall_rating BETWEEN 1 AND 5),
   findings jsonb DEFAULT '[]'::jsonb,
   approved boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (organization_id, inspection_id) REFERENCES public.inspections (organization_id, id) ON DELETE CASCADE
 );
 
 -- 14. notification_configs
@@ -208,8 +348,10 @@ CREATE TABLE IF NOT EXISTS public.notifications (
   title text NOT NULL,
   message text,
   data jsonb DEFAULT '{}'::jsonb,
+  dedupe_key text,
   read boolean NOT NULL DEFAULT false,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, dedupe_key)
 );
 
 -- 16. audit_logs
@@ -242,75 +384,54 @@ CREATE TABLE IF NOT EXISTS public.import_batches (
   status text NOT NULL DEFAULT 'pending',
   started_at timestamptz NOT NULL DEFAULT now(),
   completed_at timestamptz,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, id)
 );
 
 -- ============================================
 -- INDEXES
 -- ============================================
 
--- organizations
 CREATE INDEX IF NOT EXISTS idx_organizations_created_at ON public.organizations (created_at);
-
--- profiles
 CREATE INDEX IF NOT EXISTS idx_profiles_updated_at ON public.profiles (updated_at);
-
--- memberships
 CREATE INDEX IF NOT EXISTS idx_memberships_user_id ON public.memberships (user_id);
 CREATE INDEX IF NOT EXISTS idx_memberships_organization_id ON public.memberships (organization_id);
 CREATE INDEX IF NOT EXISTS idx_memberships_user_org ON public.memberships (user_id, organization_id);
-
--- properties
 CREATE INDEX IF NOT EXISTS idx_properties_organization_id ON public.properties (organization_id);
 CREATE INDEX IF NOT EXISTS idx_properties_updated_at ON public.properties (updated_at);
-
--- stages
 CREATE INDEX IF NOT EXISTS idx_stages_organization_id ON public.stages (organization_id);
 CREATE INDEX IF NOT EXISTS idx_stages_display_order ON public.stages (organization_id, display_order);
-
--- tags
 CREATE INDEX IF NOT EXISTS idx_tags_organization_id ON public.tags (organization_id);
-
--- inspections
 CREATE INDEX IF NOT EXISTS idx_inspections_organization_id ON public.inspections (organization_id);
 CREATE INDEX IF NOT EXISTS idx_inspections_property_id ON public.inspections (property_id);
 CREATE INDEX IF NOT EXISTS idx_inspections_inspector_id ON public.inspections (inspector_id);
+CREATE INDEX IF NOT EXISTS idx_inspections_assigned_to ON public.inspections (assigned_to);
 CREATE INDEX IF NOT EXISTS idx_inspections_stage_id ON public.inspections (stage_id);
 CREATE INDEX IF NOT EXISTS idx_inspections_updated_at ON public.inspections (updated_at);
 CREATE INDEX IF NOT EXISTS idx_inspections_inspection_date ON public.inspections (inspection_date);
-
--- inspection_rooms
+CREATE INDEX IF NOT EXISTS idx_inspection_tags_organization_id ON public.inspection_tags (organization_id);
 CREATE INDEX IF NOT EXISTS idx_inspection_rooms_inspection_id ON public.inspection_rooms (inspection_id);
-
--- inspection_items
+CREATE INDEX IF NOT EXISTS idx_inspection_rooms_organization_id ON public.inspection_rooms (organization_id);
 CREATE INDEX IF NOT EXISTS idx_inspection_items_room_id ON public.inspection_items (room_id);
-
--- inspection_stage_history
+CREATE INDEX IF NOT EXISTS idx_inspection_items_organization_id ON public.inspection_items (organization_id);
 CREATE INDEX IF NOT EXISTS idx_inspection_stage_history_inspection_id ON public.inspection_stage_history (inspection_id);
+CREATE INDEX IF NOT EXISTS idx_inspection_stage_history_organization_id ON public.inspection_stage_history (organization_id);
 CREATE INDEX IF NOT EXISTS idx_inspection_stage_history_changed_at ON public.inspection_stage_history (changed_at);
-
--- inspection_route_history
 CREATE INDEX IF NOT EXISTS idx_inspection_route_history_inspection_id ON public.inspection_route_history (inspection_id);
+CREATE INDEX IF NOT EXISTS idx_inspection_route_history_organization_id ON public.inspection_route_history (organization_id);
 CREATE INDEX IF NOT EXISTS idx_inspection_route_history_routed_at ON public.inspection_route_history (routed_at);
-
--- inspection_reviews
 CREATE INDEX IF NOT EXISTS idx_inspection_reviews_inspection_id ON public.inspection_reviews (inspection_id);
+CREATE INDEX IF NOT EXISTS idx_inspection_reviews_organization_id ON public.inspection_reviews (organization_id);
 CREATE INDEX IF NOT EXISTS idx_inspection_reviews_reviewer_id ON public.inspection_reviews (reviewer_id);
 CREATE INDEX IF NOT EXISTS idx_inspection_reviews_reviewed_at ON public.inspection_reviews (reviewed_at);
-
--- notifications
 CREATE INDEX IF NOT EXISTS idx_notifications_organization_id ON public.notifications (organization_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON public.notifications (user_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_read ON public.notifications (user_id, read);
 CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON public.notifications (created_at);
-
--- audit_logs
 CREATE INDEX IF NOT EXISTS idx_audit_logs_organization_id ON public.audit_logs (organization_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_user_id ON public.audit_logs (user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON public.audit_logs (created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON public.audit_logs (entity_type, entity_id);
-
--- import_batches
 CREATE INDEX IF NOT EXISTS idx_import_batches_organization_id ON public.import_batches (organization_id);
 CREATE INDEX IF NOT EXISTS idx_import_batches_status ON public.import_batches (status);
 CREATE INDEX IF NOT EXISTS idx_import_batches_source_hash ON public.import_batches (source_hash);
@@ -380,6 +501,40 @@ CREATE TRIGGER trigger_set_updated_at
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 -- ============================================
+-- TRIGGERS for org-scoped user references
+-- ============================================
+
+DROP TRIGGER IF EXISTS trigger_enforce_org_membership ON public.inspections;
+CREATE TRIGGER trigger_enforce_org_membership
+  BEFORE INSERT OR UPDATE ON public.inspections
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_org_membership();
+
+DROP TRIGGER IF EXISTS trigger_enforce_org_membership ON public.inspection_reviews;
+CREATE TRIGGER trigger_enforce_org_membership
+  BEFORE INSERT OR UPDATE ON public.inspection_reviews
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_org_membership();
+
+DROP TRIGGER IF EXISTS trigger_enforce_org_membership ON public.inspection_route_history;
+CREATE TRIGGER trigger_enforce_org_membership
+  BEFORE INSERT OR UPDATE ON public.inspection_route_history
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_org_membership();
+
+DROP TRIGGER IF EXISTS trigger_enforce_org_membership ON public.inspection_stage_history;
+CREATE TRIGGER trigger_enforce_org_membership
+  BEFORE INSERT OR UPDATE ON public.inspection_stage_history
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_org_membership();
+
+DROP TRIGGER IF EXISTS trigger_enforce_org_membership ON public.notifications;
+CREATE TRIGGER trigger_enforce_org_membership
+  BEFORE INSERT OR UPDATE ON public.notifications
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_org_membership();
+
+DROP TRIGGER IF EXISTS trigger_enforce_org_membership ON public.import_batches;
+CREATE TRIGGER trigger_enforce_org_membership
+  BEFORE INSERT OR UPDATE ON public.import_batches
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_org_membership();
+
+-- ============================================
 -- ROW LEVEL SECURITY
 -- ============================================
 
@@ -402,68 +557,13 @@ ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.import_batches ENABLE ROW LEVEL SECURITY;
 
 -- ============================================
--- HELPER FUNCTIONS (SECURITY DEFINER)
--- ============================================
-
--- current_org_ids(): returns set of organization_ids for the authenticated user
-CREATE OR REPLACE FUNCTION public.current_org_ids()
-RETURNS SETOF uuid
-LANGUAGE sql
-SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
-  SELECT m.organization_id
-  FROM public.memberships m
-  WHERE m.user_id = auth.uid()
-    AND m.status = 'active';
-$$;
-
--- has_role(user_id, roles[]): checks if user has any of the given roles in their active membership
-CREATE OR REPLACE FUNCTION public.has_role(p_user_id uuid, p_roles public.app_role[])
-RETURNS boolean
-LANGUAGE sql
-SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public.memberships m
-    WHERE m.user_id = p_user_id
-      AND m.status = 'active'
-      AND m.role = ANY(p_roles)
-  );
-$$;
-
--- is_org_admin(user_id): checks if user is an admin in any active membership
-CREATE OR REPLACE FUNCTION public.is_org_admin(p_user_id uuid)
-RETURNS boolean
-LANGUAGE sql
-SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
-  SELECT EXISTS (
-    SELECT 1
-    FROM public.memberships m
-    WHERE m.user_id = p_user_id
-      AND m.status = 'active'
-      AND m.role = 'admin'
-  );
-$$;
-
--- ============================================
 -- GRANTS
 -- ============================================
 
--- Grant usage on schema to authenticated
 GRANT USAGE ON SCHEMA public TO authenticated;
-
--- Grant SELECT, INSERT, UPDATE, DELETE on all tables to authenticated
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
-
--- Grant USAGE on all sequences to authenticated
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO authenticated;
 
--- Grant EXECUTE on helper functions to authenticated ONLY (revoke from public/anon)
 REVOKE EXECUTE ON FUNCTION public.current_org_ids() FROM public, anon;
 GRANT EXECUTE ON FUNCTION public.current_org_ids() TO authenticated;
 
@@ -473,66 +573,84 @@ GRANT EXECUTE ON FUNCTION public.has_role(uuid, public.app_role[]) TO authentica
 REVOKE EXECUTE ON FUNCTION public.is_org_admin(uuid) FROM public, anon;
 GRANT EXECUTE ON FUNCTION public.is_org_admin(uuid) TO authenticated;
 
--- Grant EXECUTE on set_updated_at trigger function to authenticated
-REVOKE EXECUTE ON FUNCTION public.set_updated_at() FROM public, anon;
-GRANT EXECUTE ON FUNCTION public.set_updated_at() TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.set_updated_at() FROM public, anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.enforce_org_membership() FROM public, anon, authenticated;
 
 -- ============================================
--- RLS POLICIES (basic policies - detailed policies in Task 2)
+-- RLS POLICIES
+-- Portable idempotent pattern: DROP POLICY IF EXISTS then CREATE POLICY.
 -- ============================================
 
--- organizations: authenticated users can SELECT their orgs via current_org_ids()
-CREATE POLICY IF NOT EXISTS organizations_select_own ON public.organizations
+-- organizations
+DROP POLICY IF EXISTS organizations_select_own ON public.organizations;
+CREATE POLICY organizations_select_own ON public.organizations
   FOR SELECT TO authenticated
   USING (id IN (SELECT public.current_org_ids()));
 
--- profiles: users can SELECT/UPDATE their own profile
-CREATE POLICY IF NOT EXISTS profiles_select_own ON public.profiles
+-- profiles
+DROP POLICY IF EXISTS profiles_select_own ON public.profiles;
+CREATE POLICY profiles_select_own ON public.profiles
   FOR SELECT TO authenticated
   USING (id = auth.uid());
-CREATE POLICY IF NOT EXISTS profiles_update_own ON public.profiles
+
+DROP POLICY IF EXISTS profiles_update_own ON public.profiles;
+CREATE POLICY profiles_update_own ON public.profiles
   FOR UPDATE TO authenticated
   USING (id = auth.uid())
   WITH CHECK (id = auth.uid());
 
--- memberships: users can SELECT their own memberships
-CREATE POLICY IF NOT EXISTS memberships_select_own ON public.memberships
+-- memberships
+DROP POLICY IF EXISTS memberships_select_own ON public.memberships;
+CREATE POLICY memberships_select_own ON public.memberships
   FOR SELECT TO authenticated
   USING (user_id = auth.uid());
 
--- properties: users can access properties in their organizations
-CREATE POLICY IF NOT EXISTS properties_select_org ON public.properties
+-- properties
+DROP POLICY IF EXISTS properties_select_org ON public.properties;
+CREATE POLICY properties_select_org ON public.properties
   FOR SELECT TO authenticated
   USING (organization_id IN (SELECT public.current_org_ids()));
-CREATE POLICY IF NOT EXISTS properties_insert_org ON public.properties
+
+DROP POLICY IF EXISTS properties_insert_org ON public.properties;
+CREATE POLICY properties_insert_org ON public.properties
   FOR INSERT TO authenticated
   WITH CHECK (organization_id IN (SELECT public.current_org_ids()));
-CREATE POLICY IF NOT EXISTS properties_update_org ON public.properties
+
+DROP POLICY IF EXISTS properties_update_org ON public.properties;
+CREATE POLICY properties_update_org ON public.properties
   FOR UPDATE TO authenticated
   USING (organization_id IN (SELECT public.current_org_ids()))
   WITH CHECK (organization_id IN (SELECT public.current_org_ids()));
 
--- stages: org members can SELECT
-CREATE POLICY IF NOT EXISTS stages_select_org ON public.stages
+-- stages
+DROP POLICY IF EXISTS stages_select_org ON public.stages;
+CREATE POLICY stages_select_org ON public.stages
   FOR SELECT TO authenticated
   USING (organization_id IN (SELECT public.current_org_ids()));
 
--- tags: org members can SELECT
-CREATE POLICY IF NOT EXISTS tags_select_org ON public.tags
+-- tags
+DROP POLICY IF EXISTS tags_select_org ON public.tags;
+CREATE POLICY tags_select_org ON public.tags
   FOR SELECT TO authenticated
   USING (organization_id IN (SELECT public.current_org_ids()));
 
--- inspections: org members can SELECT, inspectors can INSERT/UPDATE their own
-CREATE POLICY IF NOT EXISTS inspections_select_org ON public.inspections
+-- inspections
+DROP POLICY IF EXISTS inspections_select_org ON public.inspections;
+CREATE POLICY inspections_select_org ON public.inspections
   FOR SELECT TO authenticated
   USING (organization_id IN (SELECT public.current_org_ids()));
-CREATE POLICY IF NOT EXISTS inspections_insert_own ON public.inspections
+
+DROP POLICY IF EXISTS inspections_insert_own ON public.inspections;
+CREATE POLICY inspections_insert_own ON public.inspections
   FOR INSERT TO authenticated
   WITH CHECK (
     organization_id IN (SELECT public.current_org_ids())
     AND inspector_id = auth.uid()
   );
-CREATE POLICY IF NOT EXISTS inspections_update_own ON public.inspections
+
+DROP POLICY IF EXISTS inspections_update_own ON public.inspections;
+CREATE POLICY inspections_update_own ON public.inspections
   FOR UPDATE TO authenticated
   USING (
     organization_id IN (SELECT public.current_org_ids())
@@ -543,8 +661,9 @@ CREATE POLICY IF NOT EXISTS inspections_update_own ON public.inspections
     AND inspector_id = auth.uid()
   );
 
--- inspection_tags: follows inspections access
-CREATE POLICY IF NOT EXISTS inspection_tags_select_org ON public.inspection_tags
+-- inspection_tags
+DROP POLICY IF EXISTS inspection_tags_select_org ON public.inspection_tags;
+CREATE POLICY inspection_tags_select_org ON public.inspection_tags
   FOR SELECT TO authenticated
   USING (
     inspection_id IN (
@@ -553,8 +672,9 @@ CREATE POLICY IF NOT EXISTS inspection_tags_select_org ON public.inspection_tags
     )
   );
 
--- inspection_rooms: follows inspections access
-CREATE POLICY IF NOT EXISTS inspection_rooms_select_org ON public.inspection_rooms
+-- inspection_rooms
+DROP POLICY IF EXISTS inspection_rooms_select_org ON public.inspection_rooms;
+CREATE POLICY inspection_rooms_select_org ON public.inspection_rooms
   FOR SELECT TO authenticated
   USING (
     inspection_id IN (
@@ -562,7 +682,9 @@ CREATE POLICY IF NOT EXISTS inspection_rooms_select_org ON public.inspection_roo
       WHERE organization_id IN (SELECT public.current_org_ids())
     )
   );
-CREATE POLICY IF NOT EXISTS inspection_rooms_insert_org ON public.inspection_rooms
+
+DROP POLICY IF EXISTS inspection_rooms_insert_org ON public.inspection_rooms;
+CREATE POLICY inspection_rooms_insert_org ON public.inspection_rooms
   FOR INSERT TO authenticated
   WITH CHECK (
     inspection_id IN (
@@ -571,7 +693,9 @@ CREATE POLICY IF NOT EXISTS inspection_rooms_insert_org ON public.inspection_roo
         AND inspector_id = auth.uid()
     )
   );
-CREATE POLICY IF NOT EXISTS inspection_rooms_update_org ON public.inspection_rooms
+
+DROP POLICY IF EXISTS inspection_rooms_update_org ON public.inspection_rooms;
+CREATE POLICY inspection_rooms_update_org ON public.inspection_rooms
   FOR UPDATE TO authenticated
   USING (
     inspection_id IN (
@@ -588,8 +712,9 @@ CREATE POLICY IF NOT EXISTS inspection_rooms_update_org ON public.inspection_roo
     )
   );
 
--- inspection_items: follows inspection_rooms access
-CREATE POLICY IF NOT EXISTS inspection_items_select_org ON public.inspection_items
+-- inspection_items
+DROP POLICY IF EXISTS inspection_items_select_org ON public.inspection_items;
+CREATE POLICY inspection_items_select_org ON public.inspection_items
   FOR SELECT TO authenticated
   USING (
     room_id IN (
@@ -598,7 +723,9 @@ CREATE POLICY IF NOT EXISTS inspection_items_select_org ON public.inspection_ite
       WHERE i.organization_id IN (SELECT public.current_org_ids())
     )
   );
-CREATE POLICY IF NOT EXISTS inspection_items_insert_org ON public.inspection_items
+
+DROP POLICY IF EXISTS inspection_items_insert_org ON public.inspection_items;
+CREATE POLICY inspection_items_insert_org ON public.inspection_items
   FOR INSERT TO authenticated
   WITH CHECK (
     room_id IN (
@@ -608,7 +735,9 @@ CREATE POLICY IF NOT EXISTS inspection_items_insert_org ON public.inspection_ite
         AND i.inspector_id = auth.uid()
     )
   );
-CREATE POLICY IF NOT EXISTS inspection_items_update_org ON public.inspection_items
+
+DROP POLICY IF EXISTS inspection_items_update_org ON public.inspection_items;
+CREATE POLICY inspection_items_update_org ON public.inspection_items
   FOR UPDATE TO authenticated
   USING (
     room_id IN (
@@ -627,8 +756,9 @@ CREATE POLICY IF NOT EXISTS inspection_items_update_org ON public.inspection_ite
     )
   );
 
--- inspection_stage_history: org members can SELECT
-CREATE POLICY IF NOT EXISTS inspection_stage_history_select_org ON public.inspection_stage_history
+-- inspection_stage_history
+DROP POLICY IF EXISTS inspection_stage_history_select_org ON public.inspection_stage_history;
+CREATE POLICY inspection_stage_history_select_org ON public.inspection_stage_history
   FOR SELECT TO authenticated
   USING (
     inspection_id IN (
@@ -637,8 +767,9 @@ CREATE POLICY IF NOT EXISTS inspection_stage_history_select_org ON public.inspec
     )
   );
 
--- inspection_route_history: org members can SELECT
-CREATE POLICY IF NOT EXISTS inspection_route_history_select_org ON public.inspection_route_history
+-- inspection_route_history
+DROP POLICY IF EXISTS inspection_route_history_select_org ON public.inspection_route_history;
+CREATE POLICY inspection_route_history_select_org ON public.inspection_route_history
   FOR SELECT TO authenticated
   USING (
     inspection_id IN (
@@ -647,8 +778,9 @@ CREATE POLICY IF NOT EXISTS inspection_route_history_select_org ON public.inspec
     )
   );
 
--- inspection_reviews: org members can SELECT, revisor/admin can INSERT
-CREATE POLICY IF NOT EXISTS inspection_reviews_select_org ON public.inspection_reviews
+-- inspection_reviews
+DROP POLICY IF EXISTS inspection_reviews_select_org ON public.inspection_reviews;
+CREATE POLICY inspection_reviews_select_org ON public.inspection_reviews
   FOR SELECT TO authenticated
   USING (
     inspection_id IN (
@@ -656,18 +788,23 @@ CREATE POLICY IF NOT EXISTS inspection_reviews_select_org ON public.inspection_r
       WHERE organization_id IN (SELECT public.current_org_ids())
     )
   );
-CREATE POLICY IF NOT EXISTS inspection_reviews_insert_reviewer ON public.inspection_reviews
+
+DROP POLICY IF EXISTS inspection_reviews_insert_reviewer ON public.inspection_reviews;
+CREATE POLICY inspection_reviews_insert_reviewer ON public.inspection_reviews
   FOR INSERT TO authenticated
   WITH CHECK (
     reviewer_id = auth.uid()
     AND public.has_role(auth.uid(), ARRAY['revisor'::public.app_role, 'admin'::public.app_role])
   );
 
--- notification_configs: org members can SELECT, admin can UPDATE
-CREATE POLICY IF NOT EXISTS notification_configs_select_org ON public.notification_configs
+-- notification_configs
+DROP POLICY IF EXISTS notification_configs_select_org ON public.notification_configs;
+CREATE POLICY notification_configs_select_org ON public.notification_configs
   FOR SELECT TO authenticated
   USING (organization_id IN (SELECT public.current_org_ids()));
-CREATE POLICY IF NOT EXISTS notification_configs_update_admin ON public.notification_configs
+
+DROP POLICY IF EXISTS notification_configs_update_admin ON public.notification_configs;
+CREATE POLICY notification_configs_update_admin ON public.notification_configs
   FOR UPDATE TO authenticated
   USING (
     organization_id IN (SELECT public.current_org_ids())
@@ -678,31 +815,40 @@ CREATE POLICY IF NOT EXISTS notification_configs_update_admin ON public.notifica
     AND public.is_org_admin(auth.uid())
   );
 
--- notifications: users can SELECT/UPDATE their own notifications
-CREATE POLICY IF NOT EXISTS notifications_select_own ON public.notifications
+-- notifications
+DROP POLICY IF EXISTS notifications_select_own ON public.notifications;
+CREATE POLICY notifications_select_own ON public.notifications
   FOR SELECT TO authenticated
   USING (user_id = auth.uid());
-CREATE POLICY IF NOT EXISTS notifications_update_own ON public.notifications
+
+DROP POLICY IF EXISTS notifications_update_own ON public.notifications;
+CREATE POLICY notifications_update_own ON public.notifications
   FOR UPDATE TO authenticated
   USING (user_id = auth.uid())
   WITH CHECK (user_id = auth.uid());
 
--- audit_logs: org members can SELECT, system inserts (no policy needed for INSERT via service_role)
-CREATE POLICY IF NOT EXISTS audit_logs_select_org ON public.audit_logs
+-- audit_logs
+DROP POLICY IF EXISTS audit_logs_select_org ON public.audit_logs;
+CREATE POLICY audit_logs_select_org ON public.audit_logs
   FOR SELECT TO authenticated
   USING (organization_id IN (SELECT public.current_org_ids()));
 
--- import_batches: org members can SELECT, admin can INSERT/UPDATE
-CREATE POLICY IF NOT EXISTS import_batches_select_org ON public.import_batches
+-- import_batches
+DROP POLICY IF EXISTS import_batches_select_org ON public.import_batches;
+CREATE POLICY import_batches_select_org ON public.import_batches
   FOR SELECT TO authenticated
   USING (organization_id IN (SELECT public.current_org_ids()));
-CREATE POLICY IF NOT EXISTS import_batches_insert_admin ON public.import_batches
+
+DROP POLICY IF EXISTS import_batches_insert_admin ON public.import_batches;
+CREATE POLICY import_batches_insert_admin ON public.import_batches
   FOR INSERT TO authenticated
   WITH CHECK (
     organization_id IN (SELECT public.current_org_ids())
     AND public.is_org_admin(auth.uid())
   );
-CREATE POLICY IF NOT EXISTS import_batches_update_admin ON public.import_batches
+
+DROP POLICY IF EXISTS import_batches_update_admin ON public.import_batches;
+CREATE POLICY import_batches_update_admin ON public.import_batches
   FOR UPDATE TO authenticated
   USING (
     organization_id IN (SELECT public.current_org_ids())
