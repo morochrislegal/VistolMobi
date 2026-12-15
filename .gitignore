@@ -1,0 +1,21 @@
+# Dependências
+node_modules/
+
+# Segredos e ambiente
+.env
+.env.*
+!.env.example
+
+# Artefatos locais e backups
+.backups/
+.superpowers/
+*.local
+*.bak
+
+# Logs
+*.log
+npm-debug.log*
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
