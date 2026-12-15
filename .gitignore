@@ -9,6 +9,7 @@ node_modules/
 # Artefatos locais e backups
 .backups/
 .superpowers/
+.claude/
 *.local
 *.bak
 
