@@ -15,8 +15,170 @@
   <meta name="apple-mobile-web-app-title" content="VistoImobi">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="styles.css?v=27b341cd">
+  <style>
+    /* Auth view styles — scoped to #authView, reuses existing CSS variables */
+    .auth-view {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-primary);
+      z-index: 1000;
+      padding: var(--space-4);
+    }
+    .auth-view[hidden] { display: none; }
+    .auth-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-lg);
+      padding: var(--space-8);
+    }
+    .auth-header { text-align: center; margin-bottom: var(--space-6); }
+    .auth-brand { display: flex; align-items: center; justify-content: center; gap: var(--space-3); margin-bottom: var(--space-4); }
+    .auth-brand strong { font-size: var(--text-xl); color: var(--text-primary); }
+    .auth-brand span { font-size: var(--text-sm); color: var(--text-secondary); }
+    .auth-header h1 { font-size: var(--text-2xl); font-weight: 700; margin: 0 0 var(--space-1); color: var(--text-primary); }
+    .auth-subtitle { color: var(--text-secondary); font-size: var(--text-sm); margin: 0; }
+    .auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
+    .form-field { display: flex; flex-direction: column; gap: var(--space-1); }
+    .form-field label { font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); }
+    .password-field { position: relative; display: flex; }
+    .password-field .control { flex: 1; padding-right: 44px; }
+    .password-toggle {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      padding: var(--space-1);
+      color: var(--text-secondary);
+      font-size: var(--text-base);
+    }
+    .password-toggle:hover { color: var(--text-primary); }
+    .field-error { font-size: var(--text-xs); color: var(--color-danger); min-height: 14px; }
+    .auth-error, .auth-success {
+      padding: var(--space-3) var(--space-4);
+      border-radius: var(--radius-control);
+      font-size: var(--text-sm);
+      text-align: center;
+    }
+    .auth-error { background: color-mix(in srgb, var(--color-danger) 12%, transparent); color: var(--color-danger); border: 1px solid color-mix(in srgb, var(--color-danger) 28%, transparent); }
+    .auth-success { background: color-mix(in srgb, var(--color-success) 12%, transparent); color: var(--color-success); border: 1px solid color-mix(in srgb, var(--color-success) 28%, transparent); }
+    .button-block { width: 100%; }
+    .button-loading { display: inline-flex; align-items: center; justify-content: center; }
+    .spinner { width: 18px; height: 18px; animation: spin 1s linear infinite; }
+    .spinner circle { stroke-opacity: 0.7; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .button:disabled .button-text { display: none; }
+    .button:disabled .button-loading { display: inline-flex !important; }
+    .auth-forgot, .auth-back { text-align: center; margin: var(--space-3) 0 0; font-size: var(--text-sm); }
+    .auth-forgot a, .auth-back a { color: var(--color-primary); text-decoration: none; }
+    .auth-forgot a:hover, .auth-back a:hover { text-decoration: underline; }
+    .auth-no-membership { text-align: center; padding: var(--space-4) 0; }
+    .auth-icon { color: var(--color-warning); margin-bottom: var(--space-4); }
+    .auth-no-membership h2 { margin: 0 0 var(--space-2); color: var(--text-primary); }
+    .auth-no-membership p { margin: 0 0 var(--space-1); color: var(--text-secondary); font-size: var(--text-sm); }
+    .auth-no-membership .auth-subtitle { color: var(--text-secondary); margin-bottom: var(--space-6); }
+    /* Hide app-shell when auth view is visible */
+    body.auth-showing .app-shell { display: none; }
+    body.auth-showing header.topbar { display: none; }
+  </style>
 </head>
 <body>
+  <!-- LOGIN VIEW — mostrado enquanto não há sessão válida com membership ativa -->
+  <section id="authView" class="auth-view" role="region" aria-label="Acesso ao sistema" hidden>
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="auth-brand">
+          <div class="brand-mark" aria-hidden="true"><svg class="lucide-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></div>
+          <div><strong>VistoImobi</strong><span>Gestão de vistorias</span></div>
+        </div>
+        <h1 id="authTitle">Entrar</h1>
+        <p id="authSubtitle" class="auth-subtitle">Acesse sua conta para continuar</p>
+      </div>
+
+      <!-- Formulário de login -->
+      <form id="loginForm" class="auth-form" novalidate>
+        <div class="form-field">
+          <label for="authEmail">E-mail</label>
+          <input class="control" id="authEmail" type="email" autocomplete="email" required placeholder="seu@email.com" aria-describedby="authEmailError">
+          <span class="field-error" id="authEmailError" aria-live="polite"></span>
+        </div>
+        <div class="form-field">
+          <label for="authPassword">Senha</label>
+          <div class="password-field">
+            <input class="control" id="authPassword" type="password" autocomplete="current-password" required placeholder="••••••••" aria-describedby="authPasswordError">
+            <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+          </div>
+          <span class="field-error" id="authPasswordError" aria-live="polite"></span>
+        </div>
+        <div class="auth-error" id="authError" role="alert" aria-live="assertive" hidden></div>
+        <button type="submit" class="button button-primary button-block" id="authSubmit">
+          <span class="button-text">Entrar</span>
+          <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
+        </button>
+        <p class="auth-forgot"><a href="#" id="forgotPasswordLink">Esqueci minha senha</a></p>
+      </form>
+
+      <!-- Formulário de recuperação de senha -->
+      <form id="resetRequestForm" class="auth-form" novalidate hidden>
+        <div class="form-field">
+          <label for="resetEmail">E-mail</label>
+          <input class="control" id="resetEmail" type="email" autocomplete="email" required placeholder="seu@email.com" aria-describedby="resetEmailError">
+          <span class="field-error" id="resetEmailError" aria-live="polite"></span>
+        </div>
+        <div class="auth-error" id="resetError" role="alert" aria-live="assertive" hidden></div>
+        <div class="auth-success" id="resetSuccess" role="status" aria-live="polite" hidden></div>
+        <button type="submit" class="button button-primary button-block" id="resetSubmit">
+          <span class="button-text">Enviar link de recuperação</span>
+          <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
+        </button>
+        <p class="auth-back"><a href="#" id="backToLoginLink">Voltar ao login</a></p>
+      </form>
+
+      <!-- Formulário de nova senha (recuperação) -->
+      <form id="updatePasswordForm" class="auth-form" novalidate hidden>
+        <input type="hidden" id="recoveryToken" name="recoveryToken">
+        <div class="form-field">
+          <label for="newPassword">Nova senha</label>
+          <div class="password-field">
+            <input class="control" id="newPassword" type="password" autocomplete="new-password" required placeholder="••••••••" minlength="6" aria-describedby="newPasswordError">
+            <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+          </div>
+          <span class="field-error" id="newPasswordError" aria-live="polite"></span>
+        </div>
+        <div class="form-field">
+          <label for="confirmPassword">Confirmar nova senha</label>
+          <div class="password-field">
+            <input class="control" id="confirmPassword" type="password" autocomplete="new-password" required placeholder="••••••••" aria-describedby="confirmPasswordError">
+            <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+          </div>
+          <span class="field-error" id="confirmPasswordError" aria-live="polite"></span>
+        </div>
+        <div class="auth-error" id="updateError" role="alert" aria-live="assertive" hidden></div>
+        <button type="submit" class="button button-primary button-block" id="updateSubmit">
+          <span class="button-text">Salvar nova senha</span>
+          <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
+        </button>
+      </form>
+
+      <!-- Tela de acesso não autorizado (autenticado mas sem membership ativa) -->
+      <div id="noMembershipView" class="auth-no-membership" hidden>
+        <div class="auth-icon" aria-hidden="true"><svg class="lucide-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+        <h2>Acesso não autorizado</h2>
+        <p>Você está autenticado, mas não possui uma associação ativa a uma organização.</p>
+        <p class="auth-subtitle">Aguardando ativação pelo administrador</p>
+        <button type="button" class="button button-secondary button-block" id="logoutNoMembership">Sair</button>
+      </div>
+    </div>
+  </section>
+
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true"><svg class="lucide-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></div>
@@ -360,6 +522,14 @@
   </div>
 
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Scripts de autenticação e Supabase (ordem de dependência) -->
+  <script src="vendor/supabase.min.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/errors.js" defer></script>
+  <script src="js/supabase-client.js" defer></script>
+  <script src="js/permissions.js" defer></script>
+  <script src="js/auth.js" defer></script>
   <script src="app.js?v=27b341cd" defer></script>
 </body>
 </html>

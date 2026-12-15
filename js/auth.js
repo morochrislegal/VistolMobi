@@ -1,0 +1,178 @@
+// VistoImobi — Camada de autenticação (Supabase Auth)
+// Fornece: getSession, signIn, signOut, requestPasswordReset, updatePassword, onSessionChange
+
+(function () {
+  'use strict';
+
+  let supabase = null;
+  let sessionCache = null;
+  const sessionChangeCallbacks = new Set();
+
+  // Aguarda o cliente Supabase estar pronto
+  function waitForClient() {
+    return new Promise((resolve) => {
+      if (window.vistoimobi?.supabase) {
+        resolve(window.vistoimobi.supabase);
+      } else {
+        window.addEventListener('vistoimobi:supabase-ready', (e) => resolve(e.detail.client), { once: true });
+      }
+    });
+  }
+
+  /**
+   * Busca a sessão atual e enriquece com profile, membership, role, organizationId.
+   * @returns {Promise<{user, profile, membership, role, organizationId}|null>}
+   */
+  async function getSession() {
+    if (!supabase) supabase = await waitForClient();
+
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.user) {
+      sessionCache = null;
+      return null;
+    }
+
+    const user = session.user;
+
+    // Busca profile + membership + role + organizationId
+    // Assume tabelas: profiles, memberships
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('id, full_name, avatar_url, created_at')
+      .eq('id', user.id)
+      .single();
+
+    const { data: membership } = await supabase
+      .from('memberships')
+      .select('id, role, status, organization_id, user_id')
+      .eq('user_id', user.id)
+      .eq('status', 'active')
+      .maybeSingle();
+
+    const enriched = {
+      user,
+      profile: profile ?? null,
+      membership: membership ?? null,
+      role: membership?.role ?? null,
+      organizationId: membership?.organization_id ?? null
+    };
+
+    sessionCache = enriched;
+    return enriched;
+  }
+
+  /**
+   * Login com e-mail e senha.
+   * @param {string} email
+   * @param {string} password
+   * @returns {Promise<{user, profile, membership, role, organizationId}>}
+   */
+  async function signIn(email, password) {
+    if (!supabase) supabase = await waitForClient();
+
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+
+    // getSession fará o enriquecimento
+    const session = await getSession();
+    if (!session) throw new Error('Sessão não criada após login');
+    return session;
+  }
+
+  /**
+   * Logout.
+   */
+  async function signOut() {
+    if (!supabase) supabase = await waitForClient();
+
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+
+    sessionCache = null;
+    notifySessionChange(null);
+  }
+
+  /**
+   * Solicita e-mail de recuperação de senha.
+   * @param {string} email
+   */
+  async function requestPasswordReset(email) {
+    if (!supabase) supabase = await waitForClient();
+
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin + window.location.pathname + '?reset=true'
+    });
+    if (error) throw error;
+  }
+
+  /**
+   * Atualiza a senha do usuário logado (após recovery).
+   * @param {string} newPassword
+   */
+  async function updatePassword(newPassword) {
+    if (!supabase) supabase = await waitForClient();
+
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+  }
+
+  /**
+   * Registra callback para mudanças de sessão.
+   * Dispara em: sign-in, sign-out, token refresh, password recovery.
+   * @param {(session: {user, profile, membership, role, organizationId}|null) => void} callback
+   * @returns {() => void} Função para remover o listener
+   */
+  function onSessionChange(callback) {
+    sessionChangeCallbacks.add(callback);
+    return () => sessionChangeCallbacks.delete(callback);
+  }
+
+  function notifySessionChange(session) {
+    sessionChangeCallbacks.forEach((cb) => {
+      try { cb(session); } catch (e) { console.error('[VistoImobi] onSessionChange callback error:', e); }
+    });
+  }
+
+  // Escuta eventos de auth do Supabase
+  async function setupAuthListener() {
+    if (!supabase) supabase = await waitForClient();
+
+    supabase.auth.onAuthStateChange(async (event, session) => {
+      // Eventos: INITIAL_SESSION, SIGNED_IN, SIGNED_OUT, TOKEN_REFRESHED, USER_UPDATED, PASSWORD_RECOVERY
+      if (event === 'SIGNED_OUT') {
+        sessionCache = null;
+        notifySessionChange(null);
+        return;
+      }
+
+      if (session?.user) {
+        const enriched = await getSession();
+        notifySessionChange(enriched);
+      } else {
+        sessionCache = null;
+        notifySessionChange(null);
+      }
+    });
+  }
+
+  // Inicialização
+  waitForClient().then((client) => {
+    supabase = client;
+    setupAuthListener();
+    // Sessão inicial
+    getSession().then((s) => notifySessionChange(s));
+  });
+
+  // Expõe no namespace
+  window.vistoimobi = window.vistoimobi || {};
+  window.vistoimobi.auth = {
+    getSession,
+    signIn,
+    signOut,
+    requestPasswordReset,
+    updatePassword,
+    onSessionChange,
+    // Cache interno para uso síncrono em permissions.js
+    get _cachedSession() { return sessionCache; }
+  };
+})();
