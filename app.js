@@ -2,10 +2,28 @@
 
 const STORAGE_KEY = 'vistoimobi_data_v1';
 const SAFETY_KEY = 'vistoimobi_data_v1_safety'; // cópia automática feita antes de importar, limpar ou remover dados
+const LEGACY_BACKUP_KEY = 'vistoimobi_backup_v1'; // mesma chave lida por js/data.js migrateFromLocalStorage
+const LEGACY_IMPORTED_KEY = 'vistoimobi_legacy_imported_v1'; // só registra que a importação remota concluiu; não contém dados
 const UI_THEME_KEY = 'vistoimobi_ui_theme_v1';
 const SCHEMA_VERSION = 2;
 const BACKUP_MAX_BYTES = 8 * 1024 * 1024;
 const BACKUP_WARN_DAYS = 7;
+function notificationDedupeKey(organizationId, inspectionId, kind, dueDate) {
+  return [organizationId, inspectionId, kind, dueDate].map(value => String(value || '').trim()).join(':');
+}
+function parseLegacyBackup(raw) {
+  if (!raw) return null;
+  const parsed = JSON.parse(raw);
+  const data = parsed?.data || parsed;
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.properties) || !Array.isArray(data.inspections)) {
+    throw new Error('O conteúdo legado não é um backup válido do VistoImobi.');
+  }
+  const counts = {};
+  ['properties', 'inspections', 'stages', 'tags', 'notifications', 'archivedEntries'].forEach(key => {
+    counts[key] = Array.isArray(data[key]) ? data[key].length : 0;
+  });
+  return { data, counts };
+}
 // Chaves internas estáveis das etapas: o nome exibido pode ser renomeado, a chave não.
 const SYSTEM_STAGE_KEYS = {
   'Aviso de desocupação': 'aviso', 'Orientação ao inquilino': 'orientacao', 'Agenda da vistoria': 'agenda',
@@ -14,7 +32,7 @@ const SYSTEM_STAGE_KEYS = {
   'Jurídico/Cobrança': 'juridico', 'Manutenção': 'manutencao'
 };
 const TERMINAL_STAGE_KEYS = ['flip', 'cancelada'];
-const CURRENT_USER_ROLE = 'admin'; // No protótipo, o perfil ativo é o Administrador. O backend deverá fornecer o papel real da sessão.
+// CURRENT_USER_ROLE removido: papel vem da sessão real (window.vistoimobi.auth.getSession)
 const TAG_PALETTE = ['blue', 'sky', 'green', 'mint', 'amber', 'red', 'purple', 'slate'];
 const TAG_CATEGORIES = ['Prioridade', 'Pendência', 'Execução', 'Documentação', 'Geral'];
 const STAGE_COLORS = ['#367bd0', '#55a7db', '#d99a37', '#8664ce', '#20a37d', '#d85a64', '#7890a6'];
@@ -115,7 +133,12 @@ function validateFields(root, rules = [], { checkRequired = true } = {}) {
   if (problems.length) problems[0][0].focus();
   return problems.length === 0;
 }
-function currentUserName() { return window.VistoImobiSession?.name || 'Administrador'; }
+function currentUserName() {
+  const session = window.vistoimobi?.auth?._cachedSession;
+  if (session?.profile?.full_name) return session.profile.full_name;
+  if (session?.user?.email) return session.user.email.split('@')[0];
+  return 'Usuário';
+}
 // Registra a entrada do cartão na etapa atual (só quando a etapa/eixo realmente mudou).
 function recordStageEntry(item, via, at = new Date().toISOString(), stages = state.stages, approx = false) {
   item.stageHistory = Array.isArray(item.stageHistory) ? item.stageHistory : [];
@@ -223,6 +246,24 @@ let kanbanSort = { key: 'building', direction: 'asc' };
 let reportSort = { key: 'building', direction: 'asc' };
 let pendingRoute = null;
 let toastTimer = null;
+let connectionState = navigator.onLine ? 'synced' : 'offline'; // synced | syncing | offline (última operação remota falhou)
+let teamMembersCache = [];
+let legacyBackupDownloaded = false; // exige novo download a cada carga da página antes de importar
+let legacyImportResult = null;
+// Ações que gravam dados: bloqueadas offline para nunca parecerem persistidas.
+const OFFLINE_BLOCKED_ACTIONS = new Set([
+  'save-notification-config', 'request-browser-notifications', 'save-inspection-notification',
+  'mark-notification-read', 'mark-all-notifications-read', 'remove-tag', 'remove-stage', 'remove-stage-days',
+  'route-juridico', 'route-manutencao', 'return-from-juridico', 'return-from-manutencao',
+  'import-backup', 'restore-safety', 'load-demo', 'remove-demo', 'clear-all-data',
+  'team-toggle-access', 'legacy-import', 'legacy-clear'
+]);
+function ensureOnline() {
+  if (navigator.onLine) return true;
+  setConnectionState('offline');
+  showToast('Você está offline: as alterações NÃO são salvas. Reconecte-se para continuar.', 4500);
+  return false;
+}
 
 function applyTheme(theme, persist = true) {
   const selected = theme === 'dark' ? 'dark' : 'light';
@@ -351,13 +392,32 @@ function loadState() {
     return createEmptyState();
   }
 }
-function saveState() {
+async function saveState() {
+  if (!ensureOnline()) return false;
+  setConnectionState('syncing');
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    updateConnectionStatus();
+    // Persiste no Supabase via camada de dados; a sessão é passada para compatibilidade com a assinatura (state, session).
+    const session = await window.vistoimobi?.auth?.getSession?.();
+    if (!session?.organizationId) throw new Error('Sessão inválida ou sem organização ativa.');
+    const result = await window.vistoimobi.data.saveState(state, session);
+    if (!result?.success) {
+      setConnectionState('offline');
+      if (result?.conflict || result?.conflicts?.length) {
+        showToast('Conflito: ' + result.message);
+        state = await window.vistoimobi.data.loadState();
+        renderAll();
+      } else {
+        showToast('Não foi possível salvar na nuvem: ' + (result?.message || 'falha desconhecida'), 5000);
+      }
+      return false;
+    }
+    setConnectionState('synced');
+    return true;
   } catch (error) {
-    console.error(error);
-    showToast('Não foi possível salvar. O armazenamento deste navegador pode estar cheio.');
+    console.error('[VistoImobi] Erro ao salvar no Supabase:', error);
+    setConnectionState('offline');
+    showToast('Alterações NÃO foram salvas: ' + (error?.message || 'verifique sua conexão e sessão.'), 5000);
+    return false;
   }
 }
 function escapeHTML(value) {
@@ -390,9 +450,9 @@ function configuredDaysForType(type) {
   const configured = Number(state.notificationConfig?.defaultDaysByType?.[type]);
   return Number.isFinite(configured) && configured > 0 ? Math.min(365, configured) : 30;
 }
-function isCurrentUserAdmin() {
-  const sessionRole = window.VistoImobiSession?.role; // Papel que poderá ser injetado pela sessão autenticada do backend.
-  return (sessionRole || CURRENT_USER_ROLE) === 'admin';
+async function isCurrentUserAdmin() {
+  const session = await window.vistoimobi?.auth?.getSession?.();
+  return session?.role === 'admin' && session?.membership?.status === 'active';
 }
 function getNotificationStartDate(inspection) {
   return inspection.createdAt ? localDateString(new Date(inspection.createdAt)) : (inspection.visitDate || localDateString());
@@ -404,7 +464,32 @@ function updateNotificationBadge() {
   badge.textContent = unread > 99 ? '99+' : String(unread);
   badge.classList.toggle('hidden', unread === 0);
 }
-function emitInspectionNotification(inspection, kind, remainingDays) {
+function mapRemoteNotification(row) {
+  return {
+    id: row.id,
+    inspectionId: row.data?.inspection_id || '',
+    kind: row.type || 'upcoming',
+    title: row.title || 'Notificação',
+    message: row.message || '',
+    createdAt: row.created_at,
+    read: Boolean(row.read),
+    dedupeKey: row.dedupe_key || ''
+  };
+}
+async function loadRemoteNotifications() {
+  const session = window.vistoimobi?.auth?._cachedSession;
+  const client = window.vistoimobi?.supabase;
+  if (!client || !session?.organizationId || !session?.user?.id || !navigator.onLine) return false;
+  const { data, error } = await client.from('notifications').select('*')
+    .eq('organization_id', session.organizationId).eq('user_id', session.user.id)
+    .order('created_at', { ascending: false }).limit(200);
+  if (error) { console.warn('Não foi possível carregar as notificações:', error.message); return false; }
+  state.notifications = (data || []).map(mapRemoteNotification);
+  updateNotificationBadge();
+  if (currentPage === 'notifications') renderNotifications();
+  return true;
+}
+async function emitInspectionNotification(inspection, kind, remainingDays) {
   const propertyName = inspection.property || 'Imóvel sem identificação';
   const code = inspection.id || 'Vistoria';
   let title;
@@ -419,23 +504,37 @@ function emitInspectionNotification(inspection, kind, remainingDays) {
     title = `Lembrete de prazo · ${code}`;
     message = `${propertyName}: faltam ${remainingDays} ${remainingDays === 1 ? 'dia' : 'dias'} para o prazo terminar.`;
   }
-  const notice = { id: createId('NOT'), inspectionId: code, kind, title, message, createdAt: new Date().toISOString(), read: false };
-  state.notifications.unshift(notice);
-  state.notifications = state.notifications.slice(0, 200);
+  const session = await window.vistoimobi?.auth?.getSession?.();
+  const client = window.vistoimobi?.supabase;
+  if (!client || !session?.organizationId || !session?.user?.id) throw new Error('Sessão inválida para gravar notificações.');
+  const dedupeKey = notificationDedupeKey(session.organizationId, code, kind, inspection.due);
+  // UNIQUE(organization_id, dedupe_key) + ignoreDuplicates = ON CONFLICT DO NOTHING.
+  const { error } = await client.from('notifications').upsert({
+    organization_id: session.organizationId,
+    user_id: session.user.id,
+    type: kind,
+    title,
+    message,
+    data: { inspection_id: code, due_date: inspection.due || '' },
+    dedupe_key: dedupeKey,
+    read: false
+  }, { onConflict: 'organization_id,dedupe_key', ignoreDuplicates: true });
+  if (error) throw new Error(error.message);
   inspection.notificationLastSentAt = localDateString();
   if (state.notificationConfig?.browserNotifications && 'Notification' in window && Notification.permission === 'granted') {
     try {
-      const browserNotice = new Notification(title, { body: message, tag: `vistoimobi-${code}` });
+      const browserNotice = new Notification(title, { body: message, tag: `vistoimobi-${code}-${kind}` });
       browserNotice.onclick = () => { window.focus(); goToPage('notifications'); browserNotice.close(); };
     } catch (error) { console.warn('Notificação do navegador indisponível:', error); }
   }
 }
-function runNotificationScheduler() {
-  if (!state.notificationConfig?.enabled) return;
+async function runNotificationScheduler() {
+  if (!state.notificationConfig?.enabled || !navigator.onLine) return;
   const today = localDateString();
   let changed = false;
-  state.inspections.forEach(inspection => {
-    if (isTerminalInspection(inspection) || inspection.notificationsEnabled === false || !inspection.due) return;
+  let failed = false;
+  for (const inspection of state.inspections) {
+    if (isTerminalInspection(inspection) || inspection.notificationsEnabled === false || !inspection.due) continue;
     const remainingDays = daysBetween(today, inspection.due);
     const lastSent = inspection.notificationLastSentAt || '';
     let kind = '';
@@ -448,32 +547,36 @@ function runNotificationScheduler() {
       const elapsed = daysBetween(referenceDate, today);
       if (elapsed >= 5) kind = 'upcoming'; // Primeiro aviso após 5 dias; os próximos se repetem a cada 5 dias.
     }
-    if (kind) {
-      emitInspectionNotification(inspection, kind, remainingDays);
+    if (!kind) continue;
+    try {
+      await emitInspectionNotification(inspection, kind, remainingDays);
       changed = true;
+    } catch (error) {
+      failed = true;
+      console.warn('Falha ao gravar notificação:', error.message);
     }
-  });
-  if (changed) {
-    saveState();
-    renderSidebar();
-    if (currentPage === 'notifications') renderNotifications();
   }
+  if (changed) await saveState();
+  await loadRemoteNotifications();
+  renderSidebar();
+  if (currentPage === 'notifications') renderNotifications();
+  if (failed) showToast('Alguns avisos não puderam ser gravados na nuvem.', 4500);
 }
 async function requestBrowserNotifications() {
-  if (!isCurrentUserAdmin()) { showToast('Somente administradores podem alterar as notificações.'); return; }
+  if (!(await isCurrentUserAdmin())) { showToast('Somente administradores podem alterar as notificações.'); return; }
   if (!('Notification' in window)) { showToast('Este navegador não oferece notificações de área de trabalho.'); return; }
   try {
     const permission = await Notification.requestPermission();
     state.notificationConfig.browserNotifications = permission === 'granted';
-    saveState();
+    await saveState();
     renderNotifications();
     showToast(permission === 'granted' ? 'Notificações do navegador ativadas.' : 'Permissão de notificações não concedida. A central do site continuará funcionando.');
   } catch (error) {
     showToast('Não foi possível solicitar a permissão neste navegador.');
   }
 }
-function saveNotificationConfig() {
-  if (!isCurrentUserAdmin()) { showToast('Somente administradores podem alterar as notificações.'); return; }
+async function saveNotificationConfig() {
+  if (!(await isCurrentUserAdmin())) { showToast('Somente administradores podem alterar as notificações.'); return; }
   const settingsValid = validateFields(document.getElementById('page-notifications'), [
     [document.getElementById('defaultExitDays'), value => validateIntegerRange(value, 1, 365, 'o prazo de saída')],
     [document.getElementById('notificationWhatsappPhone'), value => validateContact(value, true)]
@@ -483,12 +586,12 @@ function saveNotificationConfig() {
   state.notificationConfig.enabled = document.getElementById('notificationMasterSwitch').checked;
   state.notificationConfig.defaultDaysByType = { Saída: exitDays };
   state.notificationConfig.whatsappPhone = document.getElementById('notificationWhatsappPhone')?.value.trim() || '';
-  saveState();
+  if (!(await saveState())) return;
   renderNotifications();
   showToast('Configurações de notificação salvas.');
 }
-function saveInspectionNotificationSettings(button) {
-  if (!isCurrentUserAdmin()) { showToast('Somente administradores podem alterar as notificações.'); return; }
+async function saveInspectionNotificationSettings(button) {
+  if (!(await isCurrentUserAdmin())) { showToast('Somente administradores podem alterar as notificações.'); return; }
   const row = button.closest('[data-notification-row]');
   const inspection = state.inspections.find(item => item.id === row?.dataset.notificationRow);
   if (!inspection) return;
@@ -501,21 +604,34 @@ function saveInspectionNotificationSettings(button) {
   inspection.notificationsEnabled = enabled;
   if (!wasEnabled && enabled) inspection.notificationLastSentAt = localDateString();
   inspection.updatedAt = new Date().toISOString();
-  saveState();
-  runNotificationScheduler();
+  await saveState();
+  await runNotificationScheduler();
   renderAll();
   showToast('Prazo e notificações da vistoria atualizados.');
 }
-function markNotificationRead(id) {
+async function markNotificationRead(id) {
+  if (!ensureOnline()) return;
   const notice = state.notifications.find(item => item.id === id);
   if (!notice) return;
+  const session = window.vistoimobi?.auth?._cachedSession;
+  const client = window.vistoimobi?.supabase;
+  if (!client || !session?.user?.id) { showToast('Sessão inválida: a notificação não foi marcada como lida.'); return; }
+  const { error } = await client.from('notifications').update({ read: true }).eq('id', id).eq('user_id', session.user.id);
+  if (error) { showToast('Não foi possível marcar como lida: ' + error.message, 5000); return; }
   notice.read = true;
-  saveState();
+  updateNotificationBadge();
   renderNotifications();
 }
-function markAllNotificationsRead() {
+async function markAllNotificationsRead() {
+  if (!ensureOnline()) return;
+  const session = window.vistoimobi?.auth?._cachedSession;
+  const client = window.vistoimobi?.supabase;
+  if (!client || !session?.organizationId || !session?.user?.id) { showToast('Sessão inválida: as notificações não foram alteradas.'); return; }
+  const { error } = await client.from('notifications').update({ read: true })
+    .eq('organization_id', session.organizationId).eq('user_id', session.user.id).eq('read', false);
+  if (error) { showToast('Não foi possível marcar todas como lidas: ' + error.message, 5000); return; }
   state.notifications.forEach(item => { item.read = true; });
-  saveState();
+  updateNotificationBadge();
   renderNotifications();
 }
 function isOverdue(inspection) {
@@ -538,15 +654,21 @@ function showToast(message, duration = 2800) {
 function updateConnectionStatus() {
   const dot = document.getElementById('connectionDot');
   const label = document.getElementById('connectionLabel');
-  const online = navigator.onLine;
-  dot.classList.toggle('offline', !online);
-  label.textContent = online ? 'Salvo neste dispositivo' : 'Offline · dados locais';
+  if (!dot || !label) return;
+  const offline = !navigator.onLine || connectionState === 'offline';
+  dot.classList.toggle('offline', offline);
+  dot.classList.toggle('syncing', !offline && connectionState === 'syncing');
+  label.textContent = offline ? 'Offline · sem gravar' : connectionState === 'syncing' ? 'Sincronizando' : 'Sincronizado';
+}
+function setConnectionState(next) {
+  connectionState = next;
+  updateConnectionStatus();
 }
 let currentPage = 'dashboard';
 const PAGE_RENDERERS = {
   dashboard: () => renderDashboard(), kanban: () => renderKanban(), inspections: () => renderInspectionTable(),
-  properties: () => renderProperties(), reports: () => renderReports(), notifications: () => renderNotifications(),
-  stages: () => renderStages(), tags: () => renderTags(), team: () => {}, data: () => {}
+  properties: () => renderProperties(), reports: () => renderReports(), notifications: () => { renderNotifications(); loadRemoteNotifications(); },
+  stages: () => renderStages(), tags: () => renderTags(), team: () => renderTeam(), data: () => renderDataPage()
 };
 function debounce(fn, wait = 200) {
   let timer = null;
@@ -1012,7 +1134,7 @@ async function removeStage(index) {
   state.stages.splice(index, 1);
   if (stage.key === 'flip' && target.key !== 'cancelada') target.key = 'flip';
   moved.forEach(item => { item.axis = targetAxis; item.stage = target.name; recordStageEntry(item, 'etapa excluída'); });
-  saveState();
+  await saveState();
   renderAll();
   showToast('Etapa excluída.');
 }
@@ -1022,7 +1144,7 @@ async function removeStageDays(index) {
   const ok = await confirmDialog({ title: 'Remover prazo', confirmLabel: 'Remover', danger: true, message: `Remover o tempo esperado da etapa “${stage.name}”? Ela ficará sem limite.` });
   if (!ok || state.stages[index] !== stage) return;
   stage.days = 0;
-  saveState();
+  await saveState();
   renderAll();
   showToast('Prazo removido.');
 }
@@ -1047,7 +1169,7 @@ function renderNotifications() {
   const page = document.getElementById('page-notifications');
   if (!page) return;
   const unread = (state.notifications || []).filter(item => !item.read).length;
-  const admin = isCurrentUserAdmin();
+  const admin = Boolean(window.vistoimobi?.permissions?.can('manage_settings'));
   const activeInspections = state.inspections.filter(item => !isTerminalInspection(item));
   const permissionLabel = ('Notification' in window)
     ? (Notification.permission === 'granted' ? 'Permissão concedida' : Notification.permission === 'denied' ? 'Permissão bloqueada no navegador' : 'Permissão ainda não solicitada')
@@ -1060,7 +1182,7 @@ function renderNotifications() {
       settings.innerHTML = `
         <div class="notification-config-grid">
           <article class="panel">
-            <div class="panel-heading"><div><h2>Regras gerais</h2><p>Aplicadas às novas vistorias cadastradas.</p></div><span class="status-pill ${config.enabled ? 'success' : 'neutral'}">${config.enabled ? 'Ativas' : 'Desativadas'}</span></div>
+            <div class="panel-heading"><div><h2>Regras gerais</h2><p>Aplicadas às novas vistorias cadastradas. Os avisos são gerados somente enquanto o site estiver aberto: não há agendador no servidor.</p></div><span class="status-pill ${config.enabled ? 'success' : 'neutral'}">${config.enabled ? 'Ativas' : 'Desativadas'}</span></div>
             <div class="panel-body form-stack">
               <label class="notification-toggle"><input type="checkbox" id="notificationMasterSwitch" ${config.enabled ? 'checked' : ''}><span><strong>Ativar sistema de notificações</strong><small>Desative para pausar todos os avisos automáticos.</small></span></label>
               <div class="form-grid notification-defaults">
@@ -1075,8 +1197,8 @@ function renderNotifications() {
             <div class="panel-body form-stack">
               <div class="notification-permission"><span class="permission-dot ${config.browserNotifications && ('Notification' in window) && Notification.permission === 'granted' ? 'active' : ''}"></span><div><strong>${config.browserNotifications && ('Notification' in window) && Notification.permission === 'granted' ? 'Alertas do navegador ativados' : 'Alertas do navegador não ativados'}</strong><small>${escapeHTML(permissionLabel)}</small></div></div>
               <button class="button button-secondary" type="button" data-action="request-browser-notifications">Ativar notificações do navegador</button>
-              <div class="form-field"><label for="notificationWhatsappPhone">WhatsApp da equipe (para futura integração)</label><input class="control" id="notificationWhatsappPhone" type="tel" value="${escapeHTML(config.whatsappPhone || '')}" placeholder="Ex.: 55 44 99999-9999"></div>
-              <p class="notification-integration-note"><strong>WhatsApp:</strong> o envio automático ainda depende de servidor e integração com a API oficial do WhatsApp. Neste protótipo, os avisos são registrados na central do site e, com permissão, no navegador.</p>
+              <div class="form-field"><label for="notificationWhatsappPhone">WhatsApp da equipe (não integrado — apenas referência)</label><input class="control" id="notificationWhatsappPhone" type="tel" value="${escapeHTML(config.whatsappPhone || '')}" placeholder="Ex.: 55 44 99999-9999"></div>
+              <p class="notification-integration-note"><strong>WhatsApp não integrado:</strong> nenhuma mensagem é enviada pelo WhatsApp. Os avisos existem apenas na central do site e, com permissão, como alertas do navegador, e são gerados enquanto o site estiver aberto.</p>
               <button class="button button-secondary" type="button" data-action="save-notification-config">Salvar telefone</button>
             </div>
           </article>
@@ -1091,7 +1213,7 @@ function renderNotifications() {
             }).join('') : '<tr><td colspan="6"><div class="empty-state">Não há vistorias ativas para acompanhar.</div></td></tr>'}
           </tbody></table></div>
         </article>
-        <div class="hint-card notification-admin-note"><strong>Permissão administrativa</strong><span>Nesta versão, o perfil ativo está fixado como Administrador. O bloqueio real por conta/usuário será aplicado quando o login e as permissões forem conectados ao backend.</span></div>`;
+        <div class="hint-card notification-admin-note"><strong>Permissões reais</strong><span>As regras acima valem para a sua organização e são aplicadas pelo servidor. Administradores configuram prazos e ativações; vistoriadores e revisores apenas consultam.</span></div>`;
     }
   }
   const feed = document.getElementById('notificationFeed');
@@ -1461,7 +1583,7 @@ const VALIDATED_INSPECTION_FIELDS = ['fVisitDate', 'fDue', 'fMaintenanceDate', '
 function captureInspectionBaseline() {
   inspectionFormBaseline = Object.fromEntries(VALIDATED_INSPECTION_FIELDS.map(id => [id, document.getElementById(id)?.value ?? '']));
 }
-function saveInspection(event) {
+async function saveInspection(event) {
   event.preventDefault();
   const byId = id => document.getElementById(id);
   const visitInput = byId('fVisitDate');
@@ -1531,19 +1653,18 @@ function saveInspection(event) {
   if (editingInspectionId) {
     const index = state.inspections.findIndex(item => item.id === editingInspectionId);
     if (index >= 0) state.inspections[index] = { ...state.inspections[index], ...entry };
-    showToast('Vistoria atualizada e salva neste dispositivo.');
   } else {
     const id = createId('VIM');
     state.inspections.unshift({ id, ...entry, createdAt: new Date().toISOString() });
-    showToast('Vistoria criada e salva neste dispositivo.');
   }
   const savedInspection = editingInspectionId ? state.inspections.find(item => item.id === editingInspectionId) : state.inspections[0];
   if (savedInspection) recordStageEntry(savedInspection, !editingInspectionId ? 'criação' : (pendingRoute ? 'encaminhamento' : 'formulário'));
-  saveState();
   const wasRoute = Boolean(pendingRoute);
+  if (!(await saveState())) return;
   closeModals();
   renderAll();
   if (wasRoute) showToast(`Vistoria encaminhada para ${getAxisLabel(axis)} com os dados do módulo registrados.`);
+  else showToast(editingInspectionId ? 'Vistoria atualizada e salva.' : 'Vistoria criada e salva.');
 }
 function openPropertyModal(propertyId = null) {
   editingPropertyId = propertyId;
@@ -1562,7 +1683,7 @@ function openPropertyModal(propertyId = null) {
   document.getElementById('pType').value = property?.type || 'Apartamento';
   openModal('propertyModal');
 }
-function saveProperty(event) {
+async function saveProperty(event) {
   event.preventDefault();
   const name = document.getElementById('pName').value.trim();
   const address = document.getElementById('pAddress').value.trim();
@@ -1593,25 +1714,51 @@ function saveProperty(event) {
         inspection.propertyType = entry.type;
       }
     });
-    showToast('Cadastro do imóvel atualizado.');
   } else {
     state.properties.push({ id: createId('IMV'), ...entry });
-    showToast('Imóvel cadastrado.');
   }
-  saveState();
+  if (!(await saveState())) return;
   closeModals();
   if (currentPage === 'properties') setPropertiesListExpanded(true);
   renderAll();
+  showToast(editingPropertyId ? 'Cadastro do imóvel atualizado.' : 'Imóvel cadastrado.');
 }
-function moveStage(id, stageName) {
+async function moveStage(id, stageName) {
   const item = state.inspections.find(inspection => inspection.id === id);
   const axis = item?.axis || 'normal';
   if (!item || !stagesForAxis(axis).some(stage => stage.name === stageName)) return;
   item.stage = stageName;
   recordStageEntry(item, 'kanban');
-  saveState();
+  if (!(await saveState())) return;
   renderAll();
   showToast('Etapa da vistoria atualizada.');
+}
+async function reviewInspection(id, reviewStatus, notes = '') {
+  // Only revisor or admin can review - uses RPC set_inspection_review
+  const session = await window.vistoimobi?.auth?.getSession?.();
+  if (!session?.user?.id) { showToast('Sessão inválida.'); return false; }
+
+  // Cliente único, já autenticado: criar outro aqui perderia a sessão e o papel do usuário.
+  const client = window.vistoimobi?.supabase;
+  if (!client) { showToast('Cliente Supabase não disponível.'); return false; }
+
+  const { error } = await client.rpc('set_inspection_review', {
+    p_inspection_id: id,
+    p_review_status: reviewStatus,
+    p_notes: notes
+  });
+
+  if (error) {
+    showToast('Erro ao revisar: ' + error.message);
+    return false;
+  }
+
+  // Reload state to reflect the review
+  const newState = await window.vistoimobi.data.loadState();
+  Object.assign(state, newState);
+  renderAll();
+  showToast(reviewStatus === 'aprovado' ? 'Vistoria aprovada.' : 'Vistoria reprovada.');
+  return true;
 }
 async function moveAxis(id, targetAxis) {
   const item = state.inspections.find(inspection => inspection.id === id);
@@ -1641,7 +1788,7 @@ async function moveAxis(id, targetAxis) {
     item.axis = targetAxis;
     item.stage = targetStage;
     recordStageEntry(item, 'retorno ao fluxo');
-    saveState();
+    if (!(await saveState())) return;
     renderAll();
     showToast('Vistoria retornou ao fluxo normal.');
     return;
@@ -1668,7 +1815,7 @@ function startTagEdit(index) {
   document.getElementById('cancelTagEditButton').classList.remove('hidden');
   document.getElementById('newTagName').focus();
 }
-function addTag(event) {
+async function addTag(event) {
   event.preventDefault();
   const name = document.getElementById('newTagName').value.trim();
   const category = TAG_CATEGORIES.includes(document.getElementById('newTagCategory').value) ? document.getElementById('newTagCategory').value : 'Geral';
@@ -1679,21 +1826,21 @@ function addTag(event) {
   ]);
   if (!tagValid) return;
   const tagData = { name, category, color: TAG_PALETTE.includes(color) ? color : 'blue' };
-  if (editingTagIndex !== null) {
+  const isEdit = editingTagIndex !== null;
+  if (isEdit) {
     const previousName = state.tags[editingTagIndex]?.name;
     if (!previousName) { resetTagForm(); showToast('A etiqueta não foi encontrada.'); return; }
     state.tags[editingTagIndex] = tagData;
     if (previousName !== name) {
       state.inspections.forEach(item => { item.tags = (item.tags || []).map(entry => entry === previousName ? name : entry); });
     }
-    showToast('Etiqueta atualizada. As vistorias vinculadas foram preservadas.');
   } else {
     state.tags.push(tagData);
-    showToast('Etiqueta criada e disponível para as vistorias.');
   }
   resetTagForm();
-  saveState();
+  if (!(await saveState())) return;
   renderAll();
+  showToast(isEdit ? 'Etiqueta atualizada. As vistorias vinculadas foram preservadas.' : 'Etiqueta criada e disponível para as vistorias.');
 }
 async function removeTag(index) {
   const tag = state.tags[index];
@@ -1708,11 +1855,11 @@ async function removeTag(index) {
   state.inspections.forEach(item => { item.tags = (item.tags || []).filter(name => name !== tag.name); });
   if (editingTagIndex === index) resetTagForm();
   else if (editingTagIndex !== null && editingTagIndex > index) editingTagIndex -= 1;
-  saveState();
+  if (!(await saveState())) return;
   renderAll();
   showToast('Etiqueta removida.');
 }
-function addStage(event) {
+async function addStage(event) {
   event.preventDefault();
   const name = document.getElementById('stageName').value.trim();
   const color = document.getElementById('stageColor').value;
@@ -1725,7 +1872,7 @@ function addStage(event) {
   const days = Number(document.getElementById('stageDays').value || 0);
   const lastAxisIndex = state.stages.reduce((last, stage, index) => stage.axis === axis ? index : last, -1);
   state.stages.splice(lastAxisIndex >= 0 ? lastAxisIndex + 1 : state.stages.length, 0, { key: assignStageKeys([...state.stages, { axis, name, days, color }]).at(-1).key, axis, name, days, color: safeStageColor(color) });
-  saveState();
+  if (!(await saveState())) return;
   renderAll();
   showToast('Etapa adicionada ao Kanban.');
 }
@@ -1744,7 +1891,7 @@ async function editStage(index) {
   stage.name = answer.name;
   stage.days = Math.max(0, Math.min(365, Math.round(Number(answer.days) || 0)));
   state.inspections.forEach(item => { if (item.stage === previousName) item.stage = stage.name; });
-  saveState();
+  if (!(await saveState())) return;
   renderAll();
   showToast('Etapa atualizada.');
 }
@@ -1769,6 +1916,110 @@ function exportCSV(inspections = state.inspections, fileName = 'vistoimobi-relat
   anchor.remove();
   URL.revokeObjectURL(url);
   showToast('Relatório CSV exportado.');
+}
+// ===== Equipe e acessos =====
+const TEAM_ROLES = [
+  { value: 'admin', label: 'Administrador' },
+  { value: 'vistoriador', label: 'Vistoriador' },
+  { value: 'revisor', label: 'Revisor' }
+];
+const TEAM_STATUS_LABELS = { active: 'Ativo', pending: 'Pendente', inactive: 'Desativado' };
+async function callTeamAdmin(body) {
+  const client = window.vistoimobi?.supabase;
+  if (!client) throw new Error('Cliente Supabase indisponível.');
+  const { data, error } = await client.functions.invoke('team-admin', { body });
+  if (!error) {
+    if (data?.ok === false) throw new Error(data.error || 'Operação recusada pelo servidor.');
+    return data?.data ?? {};
+  }
+  let message = error.message || 'Falha ao falar com o servidor.';
+  try {
+    const payload = await error.context?.json?.();
+    if (payload?.error) message = payload.error;
+    else if (payload?.message) message = payload.message;
+  } catch (parseError) { /* resposta sem corpo JSON */ }
+  throw new Error(message);
+}
+function teamMemberLabel(member) {
+  return member.full_name || member.email || 'Membro sem identificação';
+}
+async function renderTeam() {
+  const container = document.getElementById('teamMembersPanel');
+  const list = document.getElementById('teamMemberList');
+  const inviteArea = document.getElementById('teamInviteArea');
+  if (!container || !list) return;
+  const isAdmin = Boolean(window.vistoimobi?.permissions?.can('manage_team'));
+  if (!isAdmin) {
+    if (inviteArea) inviteArea.classList.add('hidden');
+    list.innerHTML = '<div class="hint-card"><strong>Somente administradores</strong><span>Você pode consultar os perfis disponíveis, mas não gerenciar quem entra na organização. Peça a um administrador para convidar pessoas ou alterar permissões.</span></div>';
+    return;
+  }
+  if (inviteArea) inviteArea.classList.remove('hidden');
+  list.innerHTML = '<div class="empty-state">Carregando membros…</div>';
+  try {
+    const members = await callTeamAdmin({ action: 'list' });
+    teamMembersCache = Array.isArray(members) ? members : [];
+    list.innerHTML = teamMembersCache.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>MEMBRO</th><th>PAPEL</th><th>SITUAÇÃO</th><th></th></tr></thead><tbody>${teamMembersCache.map(member => {
+      const status = TEAM_STATUS_LABELS[member.status] || member.status || '—';
+      const role = TEAM_ROLES.find(item => item.value === member.role)?.label || member.role || '—';
+      const roleOptions = TEAM_ROLES.map(item => `<option value="${item.value}" ${item.value === member.role ? 'selected' : ''}>${item.label}</option>`).join('');
+      const toggleLabel = member.status === 'active' ? 'Desativar' : member.status === 'pending' ? 'Cancelar convite' : 'Reativar';
+      const toggleAction = member.status === 'inactive' ? 'enable' : 'disable';
+      return `<tr data-member-id="${escapeHTML(member.user_id || '')}"><td><strong>${escapeHTML(teamMemberLabel(member))}</strong><small>${escapeHTML(member.email || '')}</small></td><td><select class="control" data-team-role="${escapeHTML(member.user_id || '')}" aria-label="Papel de ${escapeHTML(teamMemberLabel(member))}">${roleOptions}</select></td><td><span class="status-pill ${member.status === 'active' ? 'success' : member.status === 'pending' ? 'warning' : 'neutral'}">${escapeHTML(status)}</span></td><td><div class="table-actions"><button class="button button-small ${toggleAction === 'disable' ? 'button-danger-outline' : 'button-secondary'}" type="button" data-action="team-toggle-access" data-user-id="${escapeHTML(member.user_id || '')}" data-toggle="${toggleAction}">${toggleLabel}</button></div></td></tr>`;
+    }).join('')}</tbody></table></div>` : '<div class="empty-state">Nenhum membro na organização ainda. Convide alguém pelo formulário acima.</div>';
+  } catch (error) {
+    list.innerHTML = `<div class="hint-card"><strong>Não foi possível carregar a equipe</strong><span>${escapeHTML(error.message)}</span></div>`;
+  }
+}
+async function inviteMember(form) {
+  if (!ensureOnline()) return;
+  const email = form.querySelector('#teamInviteEmail')?.value.trim() || '';
+  const role = form.querySelector('#teamInviteRole')?.value || '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { showToast('Informe um e-mail válido.'); return; }
+  if (!TEAM_ROLES.some(item => item.value === role)) { showToast('Escolha um papel válido.'); return; }
+  const button = form.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
+  try {
+    const result = await callTeamAdmin({ action: 'invite', email, role });
+    form.reset();
+    await renderTeam();
+    showToast(result?.message || 'Convite enviado.');
+  } catch (error) {
+    showToast(error.message, 6000);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+async function setMemberRole(userId, role) {
+  if (!ensureOnline()) return;
+  if (!TEAM_ROLES.some(item => item.value === role)) { showToast('Papel inválido.'); return; }
+  try {
+    const result = await callTeamAdmin({ action: 'set_role', user_id: userId, role });
+    await renderTeam();
+    showToast(result?.message || 'Papel atualizado.');
+  } catch (error) {
+    showToast(error.message, 6000);
+    await renderTeam();
+  }
+}
+async function toggleMemberAccess(userId, toggle) {
+  if (!ensureOnline()) return;
+  const member = teamMembersCache.find(item => item.user_id === userId);
+  const pending = member?.status === 'pending';
+  const enabling = toggle === 'enable';
+  const question = pending
+    ? 'Cancelar o convite pendente deste membro?'
+    : enabling ? 'Reativar o acesso deste membro à organização?' : 'Desativar o acesso deste membro à organização?';
+  const ok = await confirmDialog({ title: enabling ? 'Reativar membro' : pending ? 'Cancelar convite' : 'Desativar membro', message: question, confirmLabel: enabling ? 'Reativar' : pending ? 'Cancelar convite' : 'Desativar', danger: !enabling });
+  if (!ok) return;
+  try {
+    const result = await callTeamAdmin({ action: toggle, user_id: userId });
+    await renderTeam();
+    showToast(result?.message || (enabling ? 'Membro reativado.' : 'Membro desativado.'));
+  } catch (error) {
+    showToast(error.message, 6000);
+    await renderTeam();
+  }
 }
 // ===== Dados, backup e demonstração =====
 function formatDateTime(iso) {
@@ -1798,7 +2049,7 @@ function renderDataStatus() {
   const storage = document.getElementById('dataStorageInfo');
   if (storage && currentPage === 'data') {
     const kb = Math.round(new Blob([JSON.stringify(state)]).size / 1024);
-    storage.textContent = `${state.properties.length} imóveis · ${state.inspections.length} vistorias · aprox. ${kb} KB usados (limite do navegador: ~5 MB).`;
+    storage.textContent = `${state.properties.length} imóveis · ${state.inspections.length} vistorias na organização · aprox. ${kb} KB carregados.`;
   }
   const restore = document.getElementById('restoreSafetyButton');
   if (restore) restore.classList.toggle('hidden', !localStorage.getItem(SAFETY_KEY));
@@ -1813,14 +2064,14 @@ function renderDataStatus() {
   } else if (!hasData) {
     notice.innerHTML = '<div class="data-banner welcome"><div><strong>Bem-vindo ao VistoImobi</strong><span>Comece cadastrando o primeiro imóvel, restaure um backup ou carregue dados fictícios para conhecer o sistema.</span></div><div class="data-banner-actions"><button class="button button-small button-primary" type="button" data-action="new-property">＋ Cadastrar imóvel</button><button class="button button-small button-secondary" type="button" data-action="import-backup">Importar backup</button><button class="button button-small button-secondary" type="button" data-action="load-demo">Ver demonstração</button></div></div>';
   } else if (needsBackup) {
-    notice.innerHTML = `<div class="data-banner warn"><div><strong>Faça um backup dos seus dados</strong><span>${age === null ? 'Ainda não há backup.' : `O último backup tem ${age} dias.`} Os dados ficam só neste navegador e podem ser perdidos ao limpar o histórico.</span></div><button class="button button-small button-primary" type="button" data-action="export-backup">⇩ Exportar backup</button></div>`;
+    notice.innerHTML = `<div class="data-banner warn"><div><strong>Faça um backup dos seus dados</strong><span>${age === null ? 'Ainda não há backup.' : `O último backup tem ${age} dias.`} Os dados estão na nuvem; o arquivo exportado é a sua garantia contra exclusões acidentais.</span></div><button class="button button-small button-primary" type="button" data-action="export-backup">⇩ Exportar backup</button></div>`;
   } else {
     notice.innerHTML = '';
   }
 }
-function exportBackup() {
+async function exportBackup() {
   state.meta.lastBackupAt = new Date().toISOString();
-  saveState();
+  await saveState();
   const payload = { app: 'VistoImobi', schemaVersion: SCHEMA_VERSION, exportedAt: state.meta.lastBackupAt, data: state };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -1836,6 +2087,7 @@ function exportBackup() {
 }
 async function importBackupFile(file) {
   if (!file) return;
+  if (!ensureOnline()) return;
   if (file.size > BACKUP_MAX_BYTES) { showToast('Arquivo muito grande para ser um backup do VistoImobi.'); return; }
   let payload;
   try { payload = JSON.parse(await file.text()); }
@@ -1849,14 +2101,21 @@ async function importBackupFile(file) {
   let next;
   try { next = normalizeState(clone(data)); }
   catch (error) { showToast('O conteúdo do backup está corrompido ou incompleto.'); return; }
-  const message = `Importar backup com ${next.properties.length} imóveis e ${next.inspections.length} vistorias?\n\nIsso SUBSTITUI os dados atuais (${state.properties.length} imóveis e ${state.inspections.length} vistorias). Uma cópia de segurança dos dados atuais será mantida para restauração.`;
-  if (!(await confirmDialog({ title: 'Importar backup', message, confirmLabel: 'Importar e substituir', danger: true }))) return;
-  writeSafetyCopy();
-  state = next;
-  saveState();
+  const session = await window.vistoimobi.auth.getSession();
+  if (session?.role !== 'admin') { showToast('Somente administradores podem importar backups.'); return; }
+  const message = `Importar backup com ${next.properties.length} imóveis e ${next.inspections.length} vistorias para a organização?\n\nOs registros são acrescentados aos dados atuais, preservando os IDs do arquivo; nada é apagado. A importação roda em uma única transação e repetir o mesmo arquivo não duplica registros.`;
+  if (!(await confirmDialog({ title: 'Importar backup', message, confirmLabel: 'Importar' }))) return;
+  const envelope = payload && payload.app === 'VistoImobi'
+    ? payload
+    : { app: 'VistoImobi', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), data };
+  let result;
+  try { result = await window.vistoimobi.data.importBackup(envelope); }
+  catch (error) { result = { success: false, message: error.message }; }
+  if (!result?.success) { showToast(result?.message || 'Falha ao importar o backup.', 7000); return; }
+  state = await window.vistoimobi.data.loadState();
   renderAll();
-  runNotificationScheduler();
-  showToast('Backup importado com sucesso.');
+  await runNotificationScheduler();
+  showToast(`Backup importado: ${result.inserted || 0} registros inseridos${result.duplicate ? ' (arquivo já importado; nada duplicado)' : ''}.`, 6000);
 }
 async function restoreSafetyCopy() {
   let saved;
@@ -1865,19 +2124,19 @@ async function restoreSafetyCopy() {
   if (!(await confirmDialog({ title: 'Restaurar cópia de segurança', message: `Restaurar a cópia de ${formatDateTime(saved.savedAt)}? Os dados atuais serão substituídos.`, confirmLabel: 'Restaurar', danger: true }))) return;
   try { state = normalizeState(saved.data); } catch (error) { showToast('A cópia de segurança está corrompida.'); return; }
   localStorage.removeItem(SAFETY_KEY);
-  saveState();
+  await saveState();
   renderAll();
   showToast('Cópia de segurança restaurada.');
 }
-function loadDemoData() {
+async function loadDemoData() {
   if (hasOperationalData()) { showToast('A demonstração só pode ser carregada com a base vazia.'); return; }
   const demo = clone(DEMO_DATA);
   demo.properties.forEach(item => { item.demo = true; });
   demo.inspections.forEach(item => { item.demo = true; });
   state = normalizeState({ ...clone(state), properties: demo.properties, inspections: demo.inspections });
-  saveState();
+  await saveState();
   renderAll();
-  runNotificationScheduler();
+  await runNotificationScheduler();
   showToast('Dados de demonstração carregados.');
 }
 async function removeDemoData() {
@@ -1890,7 +2149,7 @@ async function removeDemoData() {
   state.properties.forEach(item => { delete item.demo; });
   const remaining = new Set(state.inspections.map(item => item.id));
   state.notifications = state.notifications.filter(item => remaining.has(item.inspectionId));
-  saveState();
+  await saveState();
   renderAll();
   showToast('Dados de demonstração removidos.');
 }
@@ -1898,7 +2157,7 @@ async function clearAllData() {
   if (!hasOperationalData() && !state.notifications.length) { showToast('Não há dados para apagar.'); return; }
   const answer = await showDialog({
     title: 'Apagar todos os dados', confirmLabel: 'Apagar definitivamente', danger: true,
-    message: `Apagar ${state.properties.length} imóveis, ${state.inspections.length} vistorias e todos os avisos deste navegador?\nEtapas, etiquetas e configurações de prazo serão mantidas.`,
+    message: `Apagar ${state.properties.length} imóveis, ${state.inspections.length} vistorias e todos os avisos da organização na nuvem?\nIsso vale para toda a equipe. Etapas, etiquetas e configurações de prazo serão mantidas.`,
     fields: [{ name: 'confirm', label: 'Para confirmar, digite APAGAR', required: true, mustEqual: 'APAGAR', placeholder: 'APAGAR' }]
   });
   if (!answer) return;
@@ -1907,9 +2166,128 @@ async function clearAllData() {
   state.inspections = [];
   state.archivedEntries = [];
   state.notifications = [];
-  saveState();
+  await saveState();
   renderAll();
-  showToast('Dados apagados. Você ainda pode restaurar a cópia de segurança em “Dados e backup”.');
+  showToast('Dados apagados da organização. Você ainda pode restaurar a cópia de segurança em “Dados e backup”.');
+}
+function renderDataPage() {
+  legacyBackupDownloaded = false; // cada entrada na página exige um novo download antes de importar
+  renderLegacyPanel();
+  renderDataStatus();
+}
+function readLegacyLocal() {
+  // O app pré-nuvem gravava o estado em vistoimobi_data_v1; backups manuais ficavam em vistoimobi_backup_v1.
+  for (const key of [STORAGE_KEY, LEGACY_BACKUP_KEY]) {
+    let raw = null;
+    try { raw = localStorage.getItem(key); } catch (error) { raw = null; }
+    if (!raw) continue;
+    try {
+      const legacy = parseLegacyBackup(raw);
+      const { counts } = legacy;
+      // Estado padrão recém-inicializado (só etapas de fábrica) não é dado a migrar.
+      if (!counts.properties && !counts.inspections && !counts.tags && !counts.archivedEntries) continue;
+      return { ...legacy, key, raw };
+    } catch (error) { return { error: error.message, key, raw }; }
+  }
+  return null;
+}
+function renderLegacyPanel() {
+  const info = document.getElementById('legacyInfo');
+  const download = document.getElementById('legacyDownloadButton');
+  const importButton = document.getElementById('legacyImportButton');
+  const clear = document.getElementById('legacyClearButton');
+  const result = document.getElementById('legacyResult');
+  if (!info || !download || !importButton || !clear) return;
+  const legacy = readLegacyLocal();
+  if (result) result.textContent = legacyImportResult?.message || '';
+  if (!legacy) {
+    info.textContent = 'Nenhum dado local encontrado neste navegador.';
+    download.disabled = true;
+    importButton.disabled = true;
+    clear.classList.add('hidden');
+    return;
+  }
+  if (legacy.error) {
+    info.textContent = 'Há dados locais, mas não são um backup válido: ' + legacy.error;
+    download.disabled = false;
+    importButton.disabled = true;
+    clear.classList.add('hidden');
+    return;
+  }
+  const { counts } = legacy;
+  info.textContent = `${counts.properties} imóveis · ${counts.inspections} vistorias · ${counts.stages} etapas · ${counts.tags} etiquetas neste navegador.`;
+  download.disabled = false;
+  importButton.disabled = !legacyBackupDownloaded;
+  importButton.title = legacyBackupDownloaded ? '' : 'Baixe a cópia de segurança antes de importar.';
+  clear.classList.toggle('hidden', !legacyImportResult?.ok);
+}
+function downloadLegacyBackup() {
+  const legacy = readLegacyLocal();
+  if (!legacy || legacy.error) { showToast('Não há dados locais para baixar.'); return; }
+  const envelope = { app: 'VistoImobi', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), data: legacy.data };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' }));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `vistoimobi-dados-locais-${localDateString()}.json`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  legacyBackupDownloaded = true;
+  renderLegacyPanel();
+  showToast('Cópia baixada. Agora você pode importar para a nuvem.');
+}
+async function importLegacyData() {
+  if (!ensureOnline()) return;
+  const legacy = readLegacyLocal();
+  if (!legacy || legacy.error) { showToast('Não há dados locais válidos para importar.'); return; }
+  if (!legacyBackupDownloaded) { showToast('Baixe a cópia dos dados locais antes de importar.'); return; }
+  const session = await window.vistoimobi.auth.getSession();
+  if (session?.role !== 'admin') { showToast('Somente administradores podem importar dados.'); return; }
+  const { counts } = legacy;
+  const ok = await confirmDialog({
+    title: 'Importar dados deste navegador', confirmLabel: 'Importar para a nuvem',
+    message: `Importar ${counts.properties} imóveis e ${counts.inspections} vistorias para a organização na nuvem?\nA importação ocorre em uma única transação: se algo falhar, nada é gravado. Repetir a mesma importação não duplica registros.`
+  });
+  if (!ok) return;
+  legacyImportResult = { ok: false, message: 'Importando…' };
+  renderLegacyPanel();
+  const payload = { app: 'VistoImobi', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), data: legacy.data };
+  let result;
+  try { result = await window.vistoimobi.data.importBackup(payload); }
+  catch (error) { result = { success: false, message: error.message }; }
+  if (!result?.success) {
+    legacyImportResult = { ok: false, message: `Falhou: ${result?.message || 'erro desconhecido'}. Nada foi apagado deste navegador.` };
+    renderLegacyPanel();
+    showToast(legacyImportResult.message, 7000);
+    return;
+  }
+  try { localStorage.setItem(LEGACY_IMPORTED_KEY, '1'); } catch (error) { /* apenas um marcador, sem dados */ }
+  legacyImportResult = {
+    ok: true,
+    message: `Importação concluída${result.duplicate ? ' (backup já importado; nada duplicado)' : ''}: ${result.inserted || 0} registros inseridos. Os dados locais continuam aqui até você apagá-los.`
+  };
+  state = await window.vistoimobi.data.loadState();
+  renderAll();
+  renderLegacyPanel();
+  showToast('Dados importados para a nuvem.');
+}
+async function clearLegacyData() {
+  if (!readLegacyLocal()) { showToast('Não há dados locais para apagar.'); return; }
+  if (!legacyImportResult?.ok) { showToast('Importe para a nuvem antes de apagar os dados locais.'); return; }
+  const ok = await confirmDialog({
+    title: 'Apagar dados locais', confirmLabel: 'Apagar dados locais', danger: true,
+    message: 'Apagar os dados antigos deste navegador? Eles já foram importados para a nuvem e a cópia baixada continua no seu computador.'
+  });
+  if (!ok) return;
+  try {
+    localStorage.removeItem(LEGACY_BACKUP_KEY);
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(SAFETY_KEY);
+  } catch (error) { showToast('Não foi possível apagar os dados locais.'); return; }
+  legacyImportResult = { ok: true, message: 'Dados locais apagados. A nuvem continua com os registros importados.' };
+  renderLegacyPanel();
+  showToast('Dados locais apagados.');
 }
 let globalSearchActive = false;
 function handleGlobalSearch(value) {
@@ -1972,6 +2350,10 @@ document.addEventListener('click', event => {
     case 'export-backup': exportBackup(); break;
     case 'import-backup': document.getElementById('backupFileInput').click(); break;
     case 'restore-safety': restoreSafetyCopy(); break;
+    case 'legacy-download': downloadLegacyBackup(); break;
+    case 'legacy-import': importLegacyData(); break;
+    case 'legacy-clear': clearLegacyData(); break;
+    case 'team-toggle-access': toggleMemberAccess(actionElement.dataset.userId, actionElement.dataset.toggle); break;
     case 'load-demo': loadDemoData(); break;
     case 'remove-demo': removeDemoData(); break;
     case 'clear-all-data': clearAllData(); break;
@@ -2006,6 +2388,7 @@ document.addEventListener('change', event => {
   const target = event.target;
   const actionElement = target.closest('[data-action="move-stage"]');
   if (actionElement) moveStage(actionElement.dataset.id, actionElement.value);
+  if (target.matches('[data-team-role]')) setMemberRole(target.dataset.teamRole, target.value);
   if (target.id === 'fAxis') {
     renderStageSelect(defaultStageForAxis(target.value), target.value);
   }
@@ -2046,6 +2429,7 @@ document.getElementById('tagForm').addEventListener('submit', addTag);
 ['dashboardSearchAxis','dashboardSearchStatus'].forEach(id => document.getElementById(id).addEventListener('change', renderDashboardSearch));
 document.addEventListener('submit', event => {
   if (event.target.id === 'stageForm') addStage(event);
+  if (event.target.id === 'teamInviteForm') { event.preventDefault(); inviteMember(event.target); }
 });
 ['kanAxis', 'kanBuilding', 'kanTag'].forEach(id => document.getElementById(id).addEventListener('change', renderKanban));
 document.getElementById('kanContract').addEventListener('input', debounce(renderKanban, 200));
@@ -2067,12 +2451,8 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') { if (isDialogOpen()) closeDialog(null); else requestCloseModals(); }
   if (event.key === 'Tab') trapFocus(event);
 });
-// Outra aba salvou: recarrega os dados para não sobrescrever o que foi feito lá.
-window.addEventListener('storage', event => {
-  if (event.key !== STORAGE_KEY && event.key !== null) return;
-  state = loadState();
-  renderAll();
-});
+// Sincronização entre abas e dispositivos vem do realtime do Supabase (js/bootstrap.js),
+// não mais do evento "storage": os dados da organização não ficam no localStorage.
 window.addEventListener('online', updateConnectionStatus);
 window.addEventListener('offline', updateConnectionStatus);
 

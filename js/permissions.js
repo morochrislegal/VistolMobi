@@ -21,17 +21,12 @@
    * @returns {boolean}
    */
   function can(action, context = {}) {
-    const session = window.vistoimobi?.auth?.getSession?.();
-    // getSession é assíncrona; para uso síncrono em UI, esperamos que o cache já exista
-    // Em código assíncrono, use: const session = await window.vistoimobi.auth.getSession()
-    // Aqui fazemos uma verificação síncrona best-effort baseada no último estado conhecido
-    const cached = window.vistoimobi?.auth?._cachedSession;
-    const current = cached ?? session; // session pode ser Promise
+    // getSession é assíncrona; esta função síncrona usa apenas a última sessão conhecida.
+    // Em código assíncrono, prefira: const session = await window.vistoimobi.auth.getSession()
+    const current = window.vistoimobi?.auth?._cachedSession;
 
-    // Se não há sessão resolvida, nega
-    if (!current || typeof current.then === 'function') {
-      return false;
-    }
+    // Sem sessão resolvida, nega.
+    if (!current) return false;
 
     const { role, membership } = current;
 

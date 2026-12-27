@@ -144,7 +144,6 @@
 
       <!-- Formulário de nova senha (recuperação) -->
       <form id="updatePasswordForm" class="auth-form" novalidate hidden>
-        <input type="hidden" id="recoveryToken" name="recoveryToken">
         <div class="form-field">
           <label for="newPassword">Nova senha</label>
           <div class="password-field">
@@ -192,7 +191,7 @@
     <div class="top-actions">
       <span class="connection-status"><i id="connectionDot"></i><span id="connectionLabel">Salvo neste dispositivo</span></span>
       <button class="theme-toggle" type="button" data-action="toggle-theme" id="themeToggle" aria-label="Ativar modo noturno" title="Ativar modo noturno"><span aria-hidden="true">☾</span></button>
-      <div class="user-profile"><div class="avatar">AD</div><div><strong>Administrador</strong><small>Equipe de vistorias</small></div></div>
+      <div class="user-profile"><div class="avatar" id="userAvatar">—</div><div><strong id="userName">Carregando…</strong><small id="userRole"></small></div><button class="icon-button" type="button" id="logoutButton" title="Sair da conta" aria-label="Sair da conta">⏻</button></div>
     </div>
   </header>
 
@@ -390,12 +389,25 @@
           <article class="panel role-card"><div class="role-icon role-inspector">⌕</div><h2>Vistoriador</h2><p>Cria e preenche vistorias, registra condições e adiciona observações.</p><span class="role-label">Operação</span></article>
           <article class="panel role-card"><div class="role-icon role-reviewer"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></div><h2>Revisor</h2><p>Confere os registros e revisa as informações antes da emissão do laudo.</p><span class="role-label">Revisão</span></article>
         </div>
-        <div class="hint-card"><strong>Nota sobre os acessos</strong><span>Os perfis são ilustrativos nesta versão. Login individual, permissões reais e compartilhamento entre computadores dependem da conexão futura com um servidor.</span></div>
+        <div id="teamMembersPanel" class="panel">
+          <div class="panel-heading"><div><h2>Membros da organização</h2><p>Convites, papéis e acessos são gerenciados aqui.</p></div></div>
+          <div class="panel-body">
+            <div id="teamInviteArea">
+              <form id="teamInviteForm" class="form-grid">
+                <div class="form-field"><label for="teamInviteEmail">E-mail do convidado</label><input class="control" id="teamInviteEmail" type="email" required placeholder="pessoa@empresa.com" autocomplete="off"></div>
+                <div class="form-field"><label for="teamInviteRole">Papel</label><select class="control" id="teamInviteRole"><option value="vistoriador">Vistoriador</option><option value="revisor">Revisor</option><option value="admin">Administrador</option></select></div>
+                <div class="form-field"><label class="hidden" for="teamInviteSubmit">Enviar</label><button class="button button-primary" id="teamInviteSubmit" type="submit">Convidar</button></div>
+              </form>
+            </div>
+            <div id="teamMemberList"></div>
+          </div>
+        </div>
+        <div class="hint-card"><strong>Acesso por convite</strong><span>Somente administradores convidam pessoas, alteram papéis e desativam acessos. O convidado recebe um e-mail para definir a própria senha.</span></div>
       </section>
 
       <!-- DADOS E BACKUP -->
       <section id="page-data" class="page hidden">
-        <div class="page-heading"><div><div class="eyebrow">Configuração</div><h1>Dados e backup</h1><p>Proteja as informações salvas neste navegador e gerencie a base de demonstração.</p></div></div>
+        <div class="page-heading"><div><div class="eyebrow">Configuração</div><h1>Dados e backup</h1><p>Exporte cópias de segurança, migre os dados deste navegador e gerencie a base de demonstração.</p></div></div>
         <div class="data-grid">
           <article class="panel">
             <div class="panel-heading"><div><h2>Backup</h2><p>Exporte todos os dados em um arquivo JSON e restaure quando precisar.</p></div></div>
@@ -410,6 +422,18 @@
               <p class="data-meta" id="dataStorageInfo"></p>
             </div>
           </article>
+          <article class="panel" id="legacyMigrationPanel">
+            <div class="panel-heading"><div><h2>Migração deste navegador</h2><p>Leve para a nuvem os dados que estavam salvos só neste computador.</p></div></div>
+            <div class="panel-body data-panel-body">
+              <p class="data-meta" id="legacyInfo">Verificando dados locais…</p>
+              <div class="data-actions">
+                <button class="button button-secondary" type="button" id="legacyDownloadButton" data-action="legacy-download">⇩ Baixar cópia dos dados locais</button>
+                <button class="button button-primary" type="button" id="legacyImportButton" data-action="legacy-import" disabled>⇧ Importar para a nuvem</button>
+                <button class="button button-secondary button-danger-outline hidden" type="button" id="legacyClearButton" data-action="legacy-clear">Apagar os dados locais</button>
+              </div>
+              <p class="data-meta" id="legacyResult"></p>
+            </div>
+          </article>
           <article class="panel">
             <div class="panel-heading"><div><h2>Dados de demonstração</h2><p>Registros fictícios para conhecer o sistema. Só podem ser carregados com a base vazia.</p></div></div>
             <div class="panel-body data-panel-body">
@@ -420,7 +444,7 @@
             </div>
           </article>
           <article class="panel data-danger">
-            <div class="panel-heading"><div><h2>Zona de risco</h2><p>Apaga imóveis, vistorias e avisos deste navegador. Etapas, etiquetas e prazos são mantidos.</p></div></div>
+            <div class="panel-heading"><div><h2>Zona de risco</h2><p>Apaga imóveis, vistorias e avisos da organização na nuvem. Etapas, etiquetas e prazos são mantidos.</p></div></div>
             <div class="panel-body data-panel-body">
               <div class="data-actions"><button class="button button-secondary button-danger-outline" type="button" data-action="clear-all-data">Apagar todos os dados</button></div>
               <p class="data-meta">Antes de apagar, o sistema guarda uma cópia de segurança que pode ser restaurada aqui.</p>
@@ -530,6 +554,9 @@
   <script src="js/supabase-client.js" defer></script>
   <script src="js/permissions.js" defer></script>
   <script src="js/auth.js" defer></script>
+  <script src="js/state-mapping.js" defer></script>
+  <script src="js/data.js" defer></script>
   <script src="app.js?v=27b341cd" defer></script>
+  <script src="js/bootstrap.js?v=1" defer></script>
 </body>
 </html>

@@ -1,10 +1,15 @@
 // Service Worker do VistoImobi.
 // Estratégia: REDE PRIMEIRO para os arquivos do app (sempre pega a versão mais nova quando há internet)
-// e CACHE como reserva quando estiver offline ou a rede demorar demais. Dados do usuário ficam no localStorage.
-const CACHE_NAME = 'vistoimobi-shell-27b341cd';
+// e CACHE como reserva quando estiver offline ou a rede demorar demais.
+// O cache guarda apenas o shell do app. Respostas do Supabase (outra origem) não são
+// interceptadas nem guardadas: sem internet o app abre em modo somente leitura.
+const CACHE_NAME = 'vistoimobi-shell-20261216';
 const NETWORK_TIMEOUT_MS = 4000;
 const APP_FILES = [
   './', './index.html', './styles.css', './app.js', './manifest.json',
+  './vendor/supabase.min.js',
+  './js/config.js', './js/errors.js', './js/supabase-client.js', './js/permissions.js',
+  './js/auth.js', './js/state-mapping.js', './js/data.js', './js/bootstrap.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png', './icons/favicon-32.png'
 ];
