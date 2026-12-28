@@ -96,24 +96,36 @@ Deno.serve(async (req: Request) => {
       }
       const { data: members, error } = await serviceClient
         .from("memberships")
-        .select("id, user_id, role, status, invited_by, invited_at, accepted_at, created_at, profiles(full_name, email)")
+        .select("id, user_id, role, status, invited_by, invited_at, accepted_at, created_at")
         .eq("organization_id", callerOrgId)
         .order("created_at", { ascending: false });
 
       if (error) return errorResponse(error.message, 500, origin);
 
-      const rows = (members || []).map((m: any) => ({
-        id: m.id,
-        user_id: m.user_id,
-        email: m.profiles?.email || "",
-        full_name: m.profiles?.full_name || "",
-        role: m.role,
-        status: m.status,
-        invited_by: m.invited_by,
-        invited_at: m.invited_at,
-        accepted_at: m.accepted_at,
-        created_at: m.created_at,
-      }));
+      // Não há FK direta entre memberships e profiles (ambas referenciam auth.users),
+      // então buscamos os profiles em uma consulta separada e fazemos o merge aqui.
+      const userIds = (members || []).map((m: any) => m.user_id);
+      const { data: profiles } = await serviceClient
+        .from("profiles")
+        .select("id, full_name, email")
+        .in("id", userIds);
+      const profileMap = new Map((profiles || []).map((p: any) => [p.id, p]));
+
+      const rows = (members || []).map((m: any) => {
+        const profile = profileMap.get(m.user_id);
+        return {
+          id: m.id,
+          user_id: m.user_id,
+          email: profile?.email || "",
+          full_name: profile?.full_name || "",
+          role: m.role,
+          status: m.status,
+          invited_by: m.invited_by,
+          invited_at: m.invited_at,
+          accepted_at: m.accepted_at,
+          created_at: m.created_at,
+        };
+      });
       return successResponse(rows, 200, origin);
     }
 
@@ -126,22 +138,33 @@ Deno.serve(async (req: Request) => {
       }
       const { data: pendings, error } = await serviceClient
         .from("memberships")
-        .select("id, user_id, role, status, created_at, profiles(full_name, email)")
+        .select("id, user_id, role, status, created_at")
         .eq("organization_id", callerOrgId)
         .eq("status", "pending")
         .order("created_at", { ascending: true });
 
       if (error) return errorResponse(error.message, 500, origin);
 
-      const rows = (pendings || []).map((m: any) => ({
-        id: m.id,
-        user_id: m.user_id,
-        email: m.profiles?.email || "",
-        full_name: m.profiles?.full_name || "",
-        role: m.role,
-        status: m.status,
-        created_at: m.created_at,
-      }));
+      // Não há FK direta entre memberships e profiles — consulta separada + merge
+      const userIds = (pendings || []).map((m: any) => m.user_id);
+      const { data: profiles } = await serviceClient
+        .from("profiles")
+        .select("id, full_name, email")
+        .in("id", userIds);
+      const profileMap = new Map((profiles || []).map((p: any) => [p.id, p]));
+
+      const rows = (pendings || []).map((m: any) => {
+        const profile = profileMap.get(m.user_id);
+        return {
+          id: m.id,
+          user_id: m.user_id,
+          email: profile?.email || "",
+          full_name: profile?.full_name || "",
+          role: m.role,
+          status: m.status,
+          created_at: m.created_at,
+        };
+      });
       return successResponse(rows, 200, origin);
     }
 
