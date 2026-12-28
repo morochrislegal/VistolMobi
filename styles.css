@@ -270,6 +270,14 @@ html[data-theme="dark"] .nav-item em { color: var(--accent-hover); background: c
 .role-card.role-reviewer .role-label { background: color-mix(in srgb, var(--role-reviewer) 10%, transparent); color: var(--role-reviewer); }
 .role-card p { margin: 0; color: var(--secondary); font-size: 11px; line-height: 1.5; }
 
+/* Team roles grid */
+.team-roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.role-card { padding: 20px; }
+
+@media (max-width: 720px) {
+  .team-roles { grid-template-columns: 1fr; }
+}
+
 /* Stages */
 .stage-setting { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; padding: 10px; border: 1px solid var(--hairline); border-radius: var(--radius-control); background: var(--surface); }
 .stage-setting-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; background: var(--accent); }
