@@ -12,12 +12,19 @@
 
   async function getClient() {
     if (supabaseClient) return supabaseClient;
+
+    // Usa o cliente já criado pelo supabase-client.js, se disponível
+    if (window.vistoimobi?.supabase) {
+      supabaseClient = window.vistoimobi.supabase;
+      return supabaseClient;
+    }
+
     const { createClient } = window.supabase;
-    const config = window.vistoimobi?.config;
-    if (!config?.url || !config?.anonKey) {
+    const config = window.VistoImobiConfig;
+    if (!config?.supabaseUrl || !config?.supabasePublishableKey) {
       throw new Error('Supabase config não encontrado. Verifique js/config.js');
     }
-    supabaseClient = createClient(config.url, config.anonKey, {
+    supabaseClient = createClient(config.supabaseUrl, config.supabasePublishableKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
     });
     return supabaseClient;
