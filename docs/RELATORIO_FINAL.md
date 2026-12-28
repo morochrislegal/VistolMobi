@@ -23,6 +23,7 @@
 | Cleanup bloqueado por `guard_membership_changes` (último admin) | `DISABLE/ENABLE TRIGGER` em torno do DELETE, depois `COMMIT` | script de limpeza |
 | 25 ocorrências `jsonb_build_object` vs arrays em erros do RPC | envolvidos em `jsonb_build_array` | `20261214234000` |
 | Edge Function `team-admin` erro 500 quando `req.body` vazio/inválido | `req.json()` envolvido em try-catch com corpo padrão `{}`; função re-deployada como versão 4 | `supabase/functions/team-admin/index.ts`, deploy remoto `ACTIVE` |
+| Edge Function `team-admin` erro 500 `permission denied for table memberships` em `list_pending` | `serviceClient` (service_role) substituído por `supabaseClient` (JWT do admin) em todas as operações de memberships/profiles; políticas RLS existentes (`memberships_select_admin`, `memberships_insert_admin`, `memberships_update_admin`, `memberships_delete_admin`, `profiles_select_org_members`) autorizam o admin autenticado via `is_org_admin(auth.uid(), organization_id)`; `serviceClient` mantido apenas para `auth.admin` (`listUsers`, `inviteUserByEmail`) | `supabase/functions/team-admin/index.ts`, deploy remoto versão 6 `ACTIVE` |
 
 ---
 
@@ -71,7 +72,7 @@ Testes locais (node): 43 testes, 0 falha (19 auth + 24 mapeamento de estado).
 ---
 
 ## 4. Edge Functions
-**`team-admin`** (revisada e implantada): status `ACTIVE`, versão 4, `verify_jwt: true`.
+**`team-admin`** (revisada e implantada): status `ACTIVE`, versão 6, `verify_jwt: true`.
 - CORS com whitelist de origens + `Vary: Origin`
 - JWT verificado via `supabase.auth.getUser()` (não apenas decodificado)
 - Corpo da requisição lido em try-catch; body vazio/inválido vira `{}` em vez de 500
