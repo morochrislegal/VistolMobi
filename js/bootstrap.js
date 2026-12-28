@@ -246,6 +246,10 @@
         showMessage($('signUpError'), 'Informe e-mail e senha.');
         return;
       }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        showMessage($('signUpError'), 'E-mail inválido. Informe um endereço de e-mail válido.');
+        return;
+      }
       if (password.length < 6) {
         showMessage($('signUpError'), 'A senha deve ter pelo menos 6 caracteres.');
         return;

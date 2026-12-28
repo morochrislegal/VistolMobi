@@ -42,6 +42,16 @@
       return 'Confirme seu e-mail antes de acessar.';
     }
 
+    // E-mail inválido (signup)
+    if (code === 'email_address_invalid' || message?.includes('email_address_invalid')) {
+      return 'E-mail inválido. Informe um endereço de e-mail válido.';
+    }
+
+    // Rate limit de envio de e-mail (signup)
+    if (code === 'over_email_send_rate_limit' || message?.includes('over_email_send_rate_limit')) {
+      return 'Muitas tentativas de cadastro por e-mail. Aguarde alguns minutos e tente novamente.';
+    }
+
     // Usuário já existe (signup)
     if (code === 'USER_ALREADY_EXISTS' || message?.includes('User already registered')) {
       return 'Este e-mail já está cadastrado.';
