@@ -30,7 +30,7 @@
     .auth-view[hidden] { display: none; }
     .auth-card {
       width: 100%;
-      max-width: 400px;
+      max-width: 440px;
       background: var(--bg-card);
       border: 1px solid var(--border-color);
       border-radius: var(--radius-card);
@@ -39,6 +39,7 @@
     }
     .auth-header { text-align: center; margin-bottom: var(--space-6); }
     .auth-brand { display: flex; align-items: center; justify-content: center; gap: var(--space-3); margin-bottom: var(--space-4); }
+    .auth-brand > div { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
     .auth-brand strong { font-size: var(--text-xl); color: var(--text-primary); }
     .auth-brand span { font-size: var(--text-sm); color: var(--text-secondary); }
     .auth-header h1 { font-size: var(--text-2xl); font-weight: 700; margin: 0 0 var(--space-1); color: var(--text-primary); }
@@ -98,7 +99,7 @@
     <div class="auth-card">
       <div class="auth-header">
         <div class="auth-brand">
-          <div class="brand-mark" aria-hidden="true"><svg class="lucide-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></div>
+          <div class="brand-mark" aria-hidden="true"><span class="brand-mark-letter">VI</span></div>
           <div><strong>VistoImobi</strong><span>Gestão de vistorias</span></div>
         </div>
         <h1 id="authTitle">Entrar</h1>
@@ -117,7 +118,7 @@
             <label for="authPassword">Senha</label>
             <div class="password-field">
               <input class="control" id="authPassword" type="password" autocomplete="current-password" required placeholder="••••••••" aria-describedby="authPasswordError">
-              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
             <span class="field-error" id="authPasswordError" aria-live="polite"></span>
           </div>
@@ -143,7 +144,7 @@
             <label for="signUpPassword">Senha</label>
             <div class="password-field">
               <input class="control" id="signUpPassword" type="password" autocomplete="new-password" required placeholder="••••••••" minlength="6" aria-describedby="signUpPasswordError">
-              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
             <span class="field-error" id="signUpPasswordError" aria-live="polite"></span>
             <small class="field-help">A senha deve ter pelo menos 6 caracteres.</small>
@@ -152,7 +153,7 @@
             <label for="signUpConfirmPassword">Confirmar senha</label>
             <div class="password-field">
               <input class="control" id="signUpConfirmPassword" type="password" autocomplete="new-password" required placeholder="••••••••" aria-describedby="signUpConfirmPasswordError">
-              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
             <span class="field-error" id="signUpConfirmPasswordError" aria-live="polite"></span>
           </div>
@@ -191,7 +192,7 @@
             <label for="newPassword">Nova senha</label>
             <div class="password-field">
               <input class="control" id="newPassword" type="password" autocomplete="new-password" required placeholder="••••••••" minlength="6" aria-describedby="newPasswordError">
-              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
             <span class="field-error" id="newPasswordError" aria-live="polite"></span>
           </div>
@@ -199,7 +200,7 @@
             <label for="confirmPassword">Confirmar nova senha</label>
             <div class="password-field">
               <input class="control" id="confirmPassword" type="password" autocomplete="new-password" required placeholder="••••••••" aria-describedby="confirmPasswordError">
-              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
             <span class="field-error" id="confirmPasswordError" aria-live="polite"></span>
           </div>
@@ -224,18 +225,18 @@
 
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true"><svg class="lucide-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></div>
+      <div class="brand-mark" aria-hidden="true"><span class="brand-mark-letter">VI</span></div>
       <div class="brand-copy"><strong>VistoImobi</strong><span>Gestão de vistorias</span></div>
     </div>
     <label class="global-search">
-      <span aria-hidden="true">⌕</span>
+      <span aria-hidden="true"><svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
       <input id="globalSearch" type="search" placeholder="Buscar imóvel, contrato, pessoas, etapa ou etiqueta..." autocomplete="off">
       <kbd>⌘ K</kbd>
     </label>
     <div class="top-actions">
       <span class="connection-status"><i id="connectionDot"></i><span id="connectionLabel">Salvo neste dispositivo</span></span>
-      <button class="theme-toggle" type="button" data-action="toggle-theme" id="themeToggle" aria-label="Ativar modo noturno" title="Ativar modo noturno"><span aria-hidden="true">☾</span></button>
-      <div class="user-profile"><div class="avatar" id="userAvatar">—</div><div><strong id="userName">Carregando…</strong><small id="userRole"></small></div><button class="icon-button" type="button" id="logoutButton" title="Sair da conta" aria-label="Sair da conta">⏻</button></div>
+      <button class="theme-toggle" type="button" data-action="toggle-theme" id="themeToggle" aria-label="Ativar modo noturno" title="Ativar modo noturno"><span aria-hidden="true"><svg class="lucide-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span></button>
+      <div class="user-profile"><div class="avatar" id="userAvatar">—</div><div><strong id="userName">Carregando…</strong><small id="userRole"></small></div><button class="icon-button" type="button" id="logoutButton" title="Sair da conta" aria-label="Sair da conta"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button></div>
     </div>
   </header>
 
@@ -268,7 +269,7 @@
       <section id="page-dashboard" class="page">
         <div class="page-heading">
           <div><div class="eyebrow">Gestão de vistorias</div><h1>Visão geral da operação</h1><p>Acompanhe as vistorias, prazos e atividades da equipe.</p></div>
-          <button class="button button-primary" data-action="new-inspection">＋ Nova vistoria</button>
+          <button class="button button-primary" data-action="new-inspection"><svg class="lucide-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Nova vistoria</button>
         </div>
         <div id="dataNotice"></div>
         <div class="metrics-grid" id="dashboardMetrics"></div>
@@ -296,7 +297,7 @@
           </article>
         </div>
         <article class="panel recent-panel">
-          <div class="panel-heading"><div><h2>Vistorias recentes</h2><p>Últimos registros adicionados</p></div><button class="button button-quiet button-small section-toggle" type="button" data-action="toggle-section" data-target="recentContent" aria-expanded="false">Mostrar <span aria-hidden="true">▾</span></button><button class="button button-quiet" data-action="go-inspections">Ver todas →</button></div>
+          <div class="panel-heading"><div><h2>Vistorias recentes</h2><p>Últimos registros adicionados</p></div><button class="button button-quiet button-small section-toggle" type="button" data-action="toggle-section" data-target="recentContent" aria-expanded="false">Mostrar <svg class="lucide-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button><button class="button button-quiet" data-action="go-inspections">Ver todas →</button></div>
           <div class="table-wrap hidden" id="recentContent"><table class="data-table"><thead><tr><th>CÓDIGO</th><th>IMÓVEL</th><th>EIXO</th><th>ETAPA</th><th>PRAZO</th><th>SITUAÇÃO</th></tr></thead><tbody id="recentRows"></tbody></table></div>
         </article>
       </section>
@@ -305,10 +306,10 @@
       <section id="page-kanban" class="page hidden">
         <div class="page-heading">
           <div><div class="eyebrow">Acompanhamento</div><h1>Kanban de vistorias</h1><p>Acompanhe as vistorias nos três eixos do processo, por etapa, prazo e etiquetas.</p></div>
-          <button class="button button-primary" data-action="new-inspection">＋ Nova vistoria</button>
+          <button class="button button-primary" data-action="new-inspection"><svg class="lucide-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Nova vistoria</button>
         </div>
         <div class="filter-panel kanban-filter-panel">
-          <div class="filter-panel-topline"><span class="filter-summary" id="kanbanSummary">0 vistorias</span><button class="button button-quiet button-small section-toggle" type="button" data-action="toggle-section" data-target="kanbanBoard" aria-expanded="false">Jurídico e Manutenção <span aria-hidden="true">▾</span></button><button class="filter-icon-button" type="button" data-action="toggle-filter-panel" data-target="kanbanFilterContent" aria-controls="kanbanFilterContent" aria-expanded="false" aria-label="Mostrar filtros do Kanban" title="Mostrar filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.1v5.1l-3.6 1.8v-6.9L4 5z"/></svg></button></div>
+          <div class="filter-panel-topline"><span class="filter-summary" id="kanbanSummary">0 vistorias</span><button class="button button-quiet button-small section-toggle" type="button" data-action="toggle-section" data-target="kanbanBoard" aria-expanded="false">Jurídico e Manutenção <svg class="lucide-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button><button class="filter-icon-button" type="button" data-action="toggle-filter-panel" data-target="kanbanFilterContent" aria-controls="kanbanFilterContent" aria-expanded="false" aria-label="Mostrar filtros do Kanban" title="Mostrar filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.1v5.1l-3.6 1.8v-6.9L4 5z"/></svg></button></div>
           <div class="filter-collapsible-content hidden" id="kanbanFilterContent">
           <div class="kanban-filter-grid">
             <label class="filter-field"><span>Módulo</span><select class="control" id="kanAxis"><option value="">Todos os módulos</option><option value="normal">Normal</option><option value="juridico">Jurídico</option><option value="manutencao">Manutenção</option></select></label>
@@ -329,7 +330,7 @@
       <section id="page-inspections" class="page hidden">
         <div class="page-heading">
           <div><div class="eyebrow">Operação</div><h1>Todas as vistorias</h1><p>Consulte, filtre e acompanhe os registros.</p></div>
-          <button class="button button-primary" data-action="new-inspection">＋ Nova vistoria</button>
+          <button class="button button-primary" data-action="new-inspection"><svg class="lucide-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Nova vistoria</button>
         </div>
         <article class="panel">
           <div class="panel-heading panel-heading-wrap"><div><h2>Carteira de vistorias</h2><p>Registros operacionais dos imóveis</p></div><button class="filter-icon-button" type="button" data-action="toggle-filter-panel" data-target="inspectionFilterContent" aria-controls="inspectionFilterContent" aria-expanded="false" aria-label="Mostrar filtros das vistorias" title="Mostrar filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.1v5.1l-3.6 1.8v-6.9L4 5z"/></svg></button></div>
@@ -342,7 +343,7 @@
       <section id="page-properties" class="page hidden">
         <div class="page-heading">
           <div><div class="eyebrow">Cadastro operacional</div><h1>Imóveis</h1><p>Cadastre os dados contratuais, a unidade, locatários, locadores e prestadores vinculados a cada imóvel.</p></div>
-          <button class="button button-primary" data-action="new-property">＋ Novo imóvel</button>
+          <button class="button button-primary" data-action="new-property"><svg class="lucide-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Novo imóvel</button>
         </div>
         <article class="panel property-list-panel">
           <div class="panel-heading panel-heading-wrap"><div><h2>Imóveis cadastrados</h2><p>Os registros ficam ocultos até você solicitar a exibição.</p></div><div class="property-list-heading-actions"><span class="filter-summary" id="propertyCountSummary">0 imóveis</span><button class="button button-secondary button-small property-list-toggle" type="button" data-action="toggle-properties-list" id="propertyListToggle" aria-controls="propertyListContent" aria-expanded="false">Mostrar imóveis</button></div></div>
@@ -365,7 +366,7 @@
           <div class="panel-body"><div id="reportChart" class="report-axis-chart"></div></div>
         </article>
         <article class="panel report-table-panel">
-          <div class="panel-heading panel-heading-wrap"><div><h2>Planilha de vistorias</h2><p>Ordenação inicial de A a Z por edifício e apartamento. Clique nos cabeçalhos para alterar a ordem.</p></div><div class="report-heading-actions"><span class="filter-summary" id="reportResultCount">0 registros</span><button class="button button-quiet button-small section-toggle" type="button" data-action="toggle-section" data-target="reportTableContent" aria-expanded="false">Mostrar planilha <span aria-hidden="true">▾</span></button><button class="filter-icon-button" type="button" data-action="toggle-filter-panel" data-target="reportFilterContent" aria-controls="reportFilterContent" aria-expanded="false" aria-label="Mostrar filtros do relatório" title="Mostrar filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.1v5.1l-3.6 1.8v-6.9L4 5z"/></svg></button></div></div>
+          <div class="panel-heading panel-heading-wrap"><div><h2>Planilha de vistorias</h2><p>Ordenação inicial de A a Z por edifício e apartamento. Clique nos cabeçalhos para alterar a ordem.</p></div><div class="report-heading-actions"><span class="filter-summary" id="reportResultCount">0 registros</span><button class="button button-quiet button-small section-toggle" type="button" data-action="toggle-section" data-target="reportTableContent" aria-expanded="false">Mostrar planilha <svg class="lucide-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button><button class="filter-icon-button" type="button" data-action="toggle-filter-panel" data-target="reportFilterContent" aria-controls="reportFilterContent" aria-expanded="false" aria-label="Mostrar filtros do relatório" title="Mostrar filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.1v5.1l-3.6 1.8v-6.9L4 5z"/></svg></button></div></div>
           <div class="report-filter-panel filter-collapsible-content hidden" id="reportFilterContent">
             <div class="report-filter-grid">
               <label class="filter-field report-search-field"><span>Pesquisar</span><input class="control" id="reportSearch" type="search" placeholder="Código, imóvel, pessoas, etapa, serviço..." autocomplete="off"></label>
@@ -420,7 +421,7 @@
         <div class="page-heading"><div><div class="eyebrow">Configuração</div><h1>Gerenciar etiquetas</h1><p>Crie classificações coloridas para organizar as vistorias no Kanban e nos relatórios.</p></div></div>
         <div class="settings-grid">
           <article class="panel"><div class="panel-heading"><div><h2>Etiquetas cadastradas</h2><p>Veja a categoria, a cor e quantas vistorias usam cada etiqueta.</p></div></div><div class="panel-body"><div class="tag-list tag-management-list" id="tagList"></div></div></article>
-          <article class="panel"><div class="panel-heading"><div><h2 id="tagFormTitle">Nova etiqueta</h2><p>Defina um nome, uma categoria e uma cor para facilitar a identificação.</p></div></div><form class="panel-body form-stack" id="tagForm"><label class="field-label" for="newTagName">Nome da etiqueta</label><input class="control" id="newTagName" maxlength="32" placeholder="Ex.: Aguardando orçamento" required><label class="field-label" for="newTagCategory">Categoria</label><select class="control" id="newTagCategory"><option>Prioridade</option><option>Pendência</option><option>Execução</option><option>Documentação</option><option selected>Geral</option></select><label class="field-label" for="newTagColor">Cor</label><select class="control" id="newTagColor"><option value="blue">Azul</option><option value="sky">Azul-claro</option><option value="green">Verde</option><option value="mint">Verde-claro</option><option value="amber">Amarelo</option><option value="red">Vermelho</option><option value="purple">Roxo</option><option value="slate">Cinza</option></select><div class="tag-form-actions"><button class="button button-primary" id="tagSubmitButton" type="submit">＋ Criar etiqueta</button><button class="button button-secondary hidden" id="cancelTagEditButton" type="button" data-action="cancel-tag-edit">Cancelar edição</button></div></form></article>
+          <article class="panel"><div class="panel-heading"><div><h2 id="tagFormTitle">Nova etiqueta</h2><p>Defina um nome, uma categoria e uma cor para facilitar a identificação.</p></div></div><form class="panel-body form-stack" id="tagForm"><label class="field-label" for="newTagName">Nome da etiqueta</label><input class="control" id="newTagName" maxlength="32" placeholder="Ex.: Aguardando orçamento" required><label class="field-label" for="newTagCategory">Categoria</label><select class="control" id="newTagCategory"><option>Prioridade</option><option>Pendência</option><option>Execução</option><option>Documentação</option><option selected>Geral</option></select><label class="field-label" for="newTagColor">Cor</label><select class="control" id="newTagColor"><option value="blue">Azul</option><option value="sky">Azul-claro</option><option value="green">Verde</option><option value="mint">Verde-claro</option><option value="amber">Amarelo</option><option value="red">Vermelho</option><option value="purple">Roxo</option><option value="slate">Cinza</option></select><div class="tag-form-actions"><button class="button button-primary" id="tagSubmitButton" type="submit"><svg class="lucide-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Criar etiqueta</button><button class="button button-secondary hidden" id="cancelTagEditButton" type="button" data-action="cancel-tag-edit">Cancelar edição</button></div></form></article>
         </div>
         <div class="hint-card"><strong>Como usar as etiquetas?</strong><span>Na edição de uma vistoria, marque uma ou mais etiquetas. Organize-as por prioridade, pendência, execução, documentação ou classificação geral. O filtro de etiquetas do Kanban permite encontrar rapidamente os registros marcados.</span></div>
       </section>
@@ -429,9 +430,9 @@
       <section id="page-team" class="page hidden">
         <div class="page-heading"><div><div class="eyebrow">Configuração</div><h1>Equipe e acessos</h1><p>Perfis previstos para o uso compartilhado do sistema.</p></div></div>
         <div class="settings-grid team-grid">
-          <article class="panel role-card"><div class="role-icon role-admin"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.47"/></svg></div><h2>Administrador</h2><p>Gerencia configurações, etapas, etiquetas e todas as vistorias.</p><span class="role-label">Acesso total</span></article>
-          <article class="panel role-card"><div class="role-icon role-inspector">⌕</div><h2>Vistoriador</h2><p>Cria e preenche vistorias, registra condições e adiciona observações.</p><span class="role-label">Operação</span></article>
-          <article class="panel role-card"><div class="role-icon role-reviewer"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></div><h2>Revisor</h2><p>Confere os registros e revisa as informações antes da emissão do laudo.</p><span class="role-label">Revisão</span></article>
+          <article class="panel role-card role-admin"><div class="role-head"><div class="role-icon role-admin"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.47"/></svg></div><div><h2>Administrador</h2><span class="role-label">Acesso total</span></div></div><p>Gerencia configurações, etapas, etiquetas e todas as vistorias.</p></article>
+          <article class="panel role-card role-inspector"><div class="role-head"><div class="role-icon role-inspector"><svg class="lucide-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div><div><h2>Vistoriador</h2><span class="role-label">Operação</span></div></div><p>Cria e preenche vistorias, registra condições e adiciona observações.</p>
+          <article class="panel role-card role-reviewer"><div class="role-head"><div class="role-icon role-reviewer"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></div><div><h2>Revisor</h2><span class="role-label">Revisão</span></div></div><p>Confere os registros e revisa as informações antes da emissão do laudo.</p></article>
         </div>
         <div id="teamMembersPanel" class="panel">
           <div class="panel-heading"><div><h2>Membros da organização</h2><p>Convites, papéis e acessos são gerenciados aqui.</p></div></div>
@@ -464,9 +465,9 @@
             <div class="panel-body data-panel-body">
               <p class="data-meta" id="dataBackupInfo"></p>
               <div class="data-actions">
-                <button class="button button-primary" type="button" data-action="export-backup">⇩ Exportar backup (.json)</button>
-                <button class="button button-secondary" type="button" data-action="import-backup">⇧ Importar backup</button>
-                <button class="button button-secondary hidden" type="button" id="restoreSafetyButton" data-action="restore-safety">↶ Restaurar cópia de segurança</button>
+                <button class="button button-primary" type="button" data-action="export-backup"><svg class="lucide-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="12 13 12 5 20 13"/><path d="M5 19h14"/></svg> Exportar backup (.json)</button>
+                <button class="button button-secondary" type="button" data-action="import-backup"><svg class="lucide-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="12 11 12 21 4 13"/><path d="M19 5v14"/></svg> Importar backup</button>
+                <button class="button button-secondary hidden" type="button" id="restoreSafetyButton" data-action="restore-safety"><svg class="lucide-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M21 12a9 9 0 1 1-6.217-8.561"/></svg> Restaurar cópia de segurança</button>
               </div>
               <input type="file" id="backupFileInput" accept="application/json,.json" class="hidden">
               <p class="data-meta" id="dataStorageInfo"></p>
@@ -477,8 +478,8 @@
             <div class="panel-body data-panel-body">
               <p class="data-meta" id="legacyInfo">Verificando dados locais…</p>
               <div class="data-actions">
-                <button class="button button-secondary" type="button" id="legacyDownloadButton" data-action="legacy-download">⇩ Baixar cópia dos dados locais</button>
-                <button class="button button-primary" type="button" id="legacyImportButton" data-action="legacy-import" disabled>⇧ Importar para a nuvem</button>
+                <button class="button button-secondary" type="button" id="legacyDownloadButton" data-action="legacy-download"><svg class="lucide-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="12 13 12 5 20 13"/><path d="M5 19h14"/></svg> Baixar cópia dos dados locais</button>
+                <button class="button button-primary" type="button" id="legacyImportButton" data-action="legacy-import" disabled><svg class="lucide-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="12 11 12 21 4 13"/><path d="M19 5v14"/></svg> Importar para a nuvem</button>
                 <button class="button button-secondary button-danger-outline hidden" type="button" id="legacyClearButton" data-action="legacy-clear">Apagar os dados locais</button>
               </div>
               <p class="data-meta" id="legacyResult"></p>
@@ -555,7 +556,7 @@
         <section class="form-section checklist-section">
           <div class="form-section-heading"><span class="section-icon green-icon"><svg class="lucide-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></span><div><h3>Ambientes e itens vistoriados</h3><p>Avalie cada item e registre observações específicas quando necessário.</p></div><span class="checklist-progress" id="checklistProgress">0 itens avaliados</span></div>
           <div id="inspectionChecklist" class="inspection-checklist"></div>
-          <div class="add-room-row"><input class="control" id="newRoomName" maxlength="55" placeholder="Nome de outro ambiente (ex.: Depósito)"><button class="button button-secondary" type="button" data-action="add-room">＋ Adicionar ambiente</button></div>
+          <div class="add-room-row"><input class="control" id="newRoomName" maxlength="55" placeholder="Nome de outro ambiente (ex.: Depósito)"><button class="button button-secondary" type="button" data-action="add-room"><svg class="lucide-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Adicionar ambiente</button></div>
         </section>
 
         <section class="form-section observations-section">
