@@ -44,6 +44,8 @@
     .auth-header h1 { font-size: var(--text-2xl); font-weight: 700; margin: 0 0 var(--space-1); color: var(--text-primary); }
     .auth-subtitle { color: var(--text-secondary); font-size: var(--text-sm); margin: 0; }
     .auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
+    .auth-section { display: flex; flex-direction: column; gap: var(--space-4); }
+    .auth-section[hidden] { display: none; }
     .form-field { display: flex; flex-direction: column; gap: var(--space-1); }
     .form-field label { font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); }
     .password-field { position: relative; display: flex; }
@@ -103,103 +105,111 @@
         <p id="authSubtitle" class="auth-subtitle">Acesse sua conta para continuar</p>
       </div>
 
-      <!-- Formulário de login -->
-      <form id="loginForm" class="auth-form" novalidate>
-        <div class="form-field">
-          <label for="authEmail">E-mail</label>
-          <input class="control" id="authEmail" type="email" autocomplete="email" required placeholder="seu@email.com" aria-describedby="authEmailError">
-          <span class="field-error" id="authEmailError" aria-live="polite"></span>
-        </div>
-        <div class="form-field">
-          <label for="authPassword">Senha</label>
-          <div class="password-field">
-            <input class="control" id="authPassword" type="password" autocomplete="current-password" required placeholder="••••••••" aria-describedby="authPasswordError">
-            <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+      <!-- TELA DE LOGIN -->
+      <div id="authLogin" class="auth-section" hidden>
+        <form id="loginForm" class="auth-form" novalidate>
+          <div class="form-field">
+            <label for="authEmail">E-mail</label>
+            <input class="control" id="authEmail" type="email" autocomplete="email" required placeholder="seu@email.com" aria-describedby="authEmailError">
+            <span class="field-error" id="authEmailError" aria-live="polite"></span>
           </div>
-          <span class="field-error" id="authPasswordError" aria-live="polite"></span>
-        </div>
-        <div class="auth-error" id="authError" role="alert" aria-live="assertive" hidden></div>
-        <button type="submit" class="button button-primary button-block" id="authSubmit">
-          <span class="button-text">Entrar</span>
-          <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
-        </button>
-        <p class="auth-forgot"><a href="#" id="forgotPasswordLink">Esqueci minha senha</a></p>
-        <p class="auth-signup"><a href="#" id="signUpLink">Não tem uma conta? Criar conta</a></p>
-      </form>
+          <div class="form-field">
+            <label for="authPassword">Senha</label>
+            <div class="password-field">
+              <input class="control" id="authPassword" type="password" autocomplete="current-password" required placeholder="••••••••" aria-describedby="authPasswordError">
+              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+            </div>
+            <span class="field-error" id="authPasswordError" aria-live="polite"></span>
+          </div>
+          <div class="auth-error" id="authError" role="alert" aria-live="assertive" hidden></div>
+          <button type="submit" class="button button-primary button-block" id="authSubmit">
+            <span class="button-text">Entrar</span>
+            <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
+          </button>
+          <p class="auth-forgot"><a href="#" id="forgotPasswordLink">Esqueceu a senha?</a></p>
+          <p class="auth-signup"><a href="#" id="signUpLink">Não tem uma conta? Criar conta</a></p>
+        </form>
+      </div>
 
-      <!-- Formulário de cadastro de conta -->
-      <form id="signUpForm" class="auth-form" novalidate hidden>
-        <div class="form-field">
-          <label for="signUpEmail">E-mail</label>
-          <input class="control" id="signUpEmail" type="email" autocomplete="email" required placeholder="seu@email.com" aria-describedby="signUpEmailError">
-          <span class="field-error" id="signUpEmailError" aria-live="polite"></span>
-        </div>
-        <div class="form-field">
-          <label for="signUpPassword">Senha</label>
-          <div class="password-field">
-            <input class="control" id="signUpPassword" type="password" autocomplete="new-password" required placeholder="••••••••" minlength="6" aria-describedby="signUpPasswordError">
-            <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+      <!-- TELA DE CRIAÇÃO DE CONTA -->
+      <div id="authSignUp" class="auth-section" hidden>
+        <form id="signUpForm" class="auth-form" novalidate>
+          <div class="form-field">
+            <label for="signUpEmail">E-mail</label>
+            <input class="control" id="signUpEmail" type="email" autocomplete="email" required placeholder="seu@email.com" aria-describedby="signUpEmailError">
+            <span class="field-error" id="signUpEmailError" aria-live="polite"></span>
           </div>
-          <span class="field-error" id="signUpPasswordError" aria-live="polite"></span>
-          <small class="field-help">A senha deve ter pelo menos 6 caracteres.</small>
-        </div>
-        <div class="form-field">
-          <label for="signUpConfirmPassword">Confirmar senha</label>
-          <div class="password-field">
-            <input class="control" id="signUpConfirmPassword" type="password" autocomplete="new-password" required placeholder="••••••••" aria-describedby="signUpConfirmPasswordError">
-            <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+          <div class="form-field">
+            <label for="signUpPassword">Senha</label>
+            <div class="password-field">
+              <input class="control" id="signUpPassword" type="password" autocomplete="new-password" required placeholder="••••••••" minlength="6" aria-describedby="signUpPasswordError">
+              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+            </div>
+            <span class="field-error" id="signUpPasswordError" aria-live="polite"></span>
+            <small class="field-help">A senha deve ter pelo menos 6 caracteres.</small>
           </div>
-          <span class="field-error" id="signUpConfirmPasswordError" aria-live="polite"></span>
-        </div>
-        <div class="auth-error" id="signUpError" role="alert" aria-live="assertive" hidden></div>
-        <div class="auth-success" id="signUpSuccess" role="status" aria-live="polite" hidden></div>
-        <button type="submit" class="button button-primary button-block" id="signUpSubmit">
-          <span class="button-text">Criar conta</span>
-          <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
-        </button>
-        <p class="auth-back"><a href="#" id="signUpBackToLoginLink">Já tem uma conta? Entrar</a></p>
-      </form>
+          <div class="form-field">
+            <label for="signUpConfirmPassword">Confirmar senha</label>
+            <div class="password-field">
+              <input class="control" id="signUpConfirmPassword" type="password" autocomplete="new-password" required placeholder="••••••••" aria-describedby="signUpConfirmPasswordError">
+              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+            </div>
+            <span class="field-error" id="signUpConfirmPasswordError" aria-live="polite"></span>
+          </div>
+          <div class="auth-error" id="signUpError" role="alert" aria-live="assertive" hidden></div>
+          <div class="auth-success" id="signUpSuccess" role="status" aria-live="polite" hidden></div>
+          <button type="submit" class="button button-primary button-block" id="signUpSubmit">
+            <span class="button-text">Criar conta</span>
+            <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
+          </button>
+          <p class="auth-back"><a href="#" id="signUpBackToLoginLink">Já tem uma conta? Entrar</a></p>
+        </form>
+      </div>
 
-      <!-- Formulário de recuperação de senha -->
-      <form id="resetRequestForm" class="auth-form" novalidate hidden>
-        <div class="form-field">
-          <label for="resetEmail">E-mail</label>
-          <input class="control" id="resetEmail" type="email" autocomplete="email" required placeholder="seu@email.com" aria-describedby="resetEmailError">
-          <span class="field-error" id="resetEmailError" aria-live="polite"></span>
-        </div>
-        <div class="auth-error" id="resetError" role="alert" aria-live="assertive" hidden></div>
-        <div class="auth-success" id="resetSuccess" role="status" aria-live="polite" hidden></div>
-        <button type="submit" class="button button-primary button-block" id="resetSubmit">
-          <span class="button-text">Enviar link de recuperação</span>
-          <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
-        </button>
-        <p class="auth-back"><a href="#" id="backToLoginLink">Voltar ao login</a></p>
-      </form>
+      <!-- TELA DE RECUPERAÇÃO DE SENHA -->
+      <div id="authReset" class="auth-section" hidden>
+        <form id="resetRequestForm" class="auth-form" novalidate>
+          <div class="form-field">
+            <label for="resetEmail">E-mail</label>
+            <input class="control" id="resetEmail" type="email" autocomplete="email" required placeholder="seu@email.com" aria-describedby="resetEmailError">
+            <span class="field-error" id="resetEmailError" aria-live="polite"></span>
+          </div>
+          <div class="auth-error" id="resetError" role="alert" aria-live="assertive" hidden></div>
+          <div class="auth-success" id="resetSuccess" role="status" aria-live="polite" hidden></div>
+          <button type="submit" class="button button-primary button-block" id="resetSubmit">
+            <span class="button-text">Enviar link de recuperação</span>
+            <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
+          </button>
+          <p class="auth-back"><a href="#" id="backToLoginLink">Voltar ao login</a></p>
+        </form>
+      </div>
 
       <!-- Formulário de nova senha (recuperação) -->
-      <form id="updatePasswordForm" class="auth-form" novalidate hidden>
-        <div class="form-field">
-          <label for="newPassword">Nova senha</label>
-          <div class="password-field">
-            <input class="control" id="newPassword" type="password" autocomplete="new-password" required placeholder="••••••••" minlength="6" aria-describedby="newPasswordError">
-            <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+      <div id="authUpdatePassword" class="auth-section" hidden>
+        <form id="updatePasswordForm" class="auth-form" novalidate>
+          <div class="form-field">
+            <label for="newPassword">Nova senha</label>
+            <div class="password-field">
+              <input class="control" id="newPassword" type="password" autocomplete="new-password" required placeholder="••••••••" minlength="6" aria-describedby="newPasswordError">
+              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+            </div>
+            <span class="field-error" id="newPasswordError" aria-live="polite"></span>
           </div>
-          <span class="field-error" id="newPasswordError" aria-live="polite"></span>
-        </div>
-        <div class="form-field">
-          <label for="confirmPassword">Confirmar nova senha</label>
-          <div class="password-field">
-            <input class="control" id="confirmPassword" type="password" autocomplete="new-password" required placeholder="••••••••" aria-describedby="confirmPasswordError">
-            <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+          <div class="form-field">
+            <label for="confirmPassword">Confirmar nova senha</label>
+            <div class="password-field">
+              <input class="control" id="confirmPassword" type="password" autocomplete="new-password" required placeholder="••••••••" aria-describedby="confirmPasswordError">
+              <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+            </div>
+            <span class="field-error" id="confirmPasswordError" aria-live="polite"></span>
           </div>
-          <span class="field-error" id="confirmPasswordError" aria-live="polite"></span>
-        </div>
-        <div class="auth-error" id="updateError" role="alert" aria-live="assertive" hidden></div>
-        <button type="submit" class="button button-primary button-block" id="updateSubmit">
-          <span class="button-text">Salvar nova senha</span>
-          <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
-        </button>
-      </form>
+          <div class="auth-error" id="updateError" role="alert" aria-live="assertive" hidden></div>
+          <button type="submit" class="button button-primary button-block" id="updateSubmit">
+            <span class="button-text">Salvar nova senha</span>
+            <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
+          </button>
+        </form>
+      </div>
 
       <!-- Tela de acesso não autorizado (autenticado mas sem membership ativa) -->
       <div id="noMembershipView" class="auth-no-membership" hidden>

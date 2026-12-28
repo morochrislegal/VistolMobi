@@ -5,7 +5,7 @@
 
   const $ = (id) => document.getElementById(id);
   const ROLE_LABELS = { admin: 'Administrador', vistoriador: 'Vistoriador', revisor: 'Revisor' };
-  const forms = () => [$('loginForm'), $('signUpForm'), $('resetRequestForm'), $('updatePasswordForm'), $('noMembershipView')];
+  const forms = () => [$('authLogin'), $('authSignUp'), $('authReset'), $('authUpdatePassword'), $('noMembershipView')];
 
   let enteredKey = null; // usuário+org já carregados, evita loadState/renderAll duplicados
   let recovering = false;
@@ -32,7 +32,36 @@
     document.body.classList.add('auth-showing');
     if ($('authView')) $('authView').hidden = false;
     clearMessages();
-    showOnly($('loginForm'));
+    showOnly($('authLogin'));
+    if ($('authTitle')) $('authTitle').textContent = 'Entrar';
+    if ($('authSubtitle')) $('authSubtitle').textContent = 'Acesse sua conta para continuar';
+  }
+
+  function showSignUp() {
+    document.body.classList.add('auth-showing');
+    if ($('authView')) $('authView').hidden = false;
+    clearMessages();
+    showOnly($('authSignUp'));
+    if ($('authTitle')) $('authTitle').textContent = 'Criar conta';
+    if ($('authSubtitle')) $('authSubtitle').textContent = 'Cadastre-se para começar a usar o VistoImobi';
+  }
+
+  function showReset() {
+    document.body.classList.add('auth-showing');
+    if ($('authView')) $('authView').hidden = false;
+    clearMessages();
+    showOnly($('authReset'));
+    if ($('authTitle')) $('authTitle').textContent = 'Esqueceu a senha?';
+    if ($('authSubtitle')) $('authSubtitle').textContent = 'Informe seu e-mail para receber o link de recuperação';
+  }
+
+  function showUpdatePassword() {
+    document.body.classList.add('auth-showing');
+    if ($('authView')) $('authView').hidden = false;
+    clearMessages();
+    showOnly($('authUpdatePassword'));
+    if ($('authTitle')) $('authTitle').textContent = 'Nova senha';
+    if ($('authSubtitle')) $('authSubtitle').textContent = 'Defina sua nova senha';
   }
 
   function setLoading(button, loading) {
@@ -169,13 +198,13 @@
       event.preventDefault();
       clearMessages();
       if ($('resetEmail') && $('authEmail')) $('resetEmail').value = $('authEmail').value.trim();
-      showOnly($('resetRequestForm'));
+      showReset();
     });
 
     $('signUpLink')?.addEventListener('click', (event) => {
       event.preventDefault();
       clearMessages();
-      showOnly($('signUpForm'));
+      showSignUp();
     });
 
     $('signUpBackToLoginLink')?.addEventListener('click', (event) => {
@@ -313,7 +342,7 @@
           document.body.classList.add('auth-showing');
           if ($('authView')) $('authView').hidden = false;
           clearMessages();
-          showOnly($('updatePasswordForm'));
+          showUpdatePassword();
         }
       });
       auth.onSessionChange((session) => {
