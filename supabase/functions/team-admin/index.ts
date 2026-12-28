@@ -94,7 +94,7 @@ Deno.serve(async (req: Request) => {
       if (!callerOrgId || !isCallerAdmin) {
         return errorResponse("Apenas administradores podem listar membros", 403, origin);
       }
-      const { data: members, error } = await serviceClient
+      const { data: members, error } = await supabaseClient
         .from("memberships")
         .select("id, user_id, role, status, invited_by, invited_at, accepted_at, created_at")
         .eq("organization_id", callerOrgId)
@@ -105,7 +105,7 @@ Deno.serve(async (req: Request) => {
       // Não há FK direta entre memberships e profiles (ambas referenciam auth.users),
       // então buscamos os profiles em uma consulta separada e fazemos o merge aqui.
       const userIds = (members || []).map((m: any) => m.user_id);
-      const { data: profiles } = await serviceClient
+      const { data: profiles } = await supabaseClient
         .from("profiles")
         .select("id, full_name, email")
         .in("id", userIds);
@@ -136,7 +136,7 @@ Deno.serve(async (req: Request) => {
       if (!callerOrgId || !isCallerAdmin) {
         return errorResponse("Apenas administradores podem listar solicitações pendentes", 403, origin);
       }
-      const { data: pendings, error } = await serviceClient
+      const { data: pendings, error } = await supabaseClient
         .from("memberships")
         .select("id, user_id, role, status, created_at")
         .eq("organization_id", callerOrgId)
@@ -147,7 +147,7 @@ Deno.serve(async (req: Request) => {
 
       // Não há FK direta entre memberships e profiles — consulta separada + merge
       const userIds = (pendings || []).map((m: any) => m.user_id);
-      const { data: profiles } = await serviceClient
+      const { data: profiles } = await supabaseClient
         .from("profiles")
         .select("id, full_name, email")
         .in("id", userIds);
@@ -190,7 +190,7 @@ Deno.serve(async (req: Request) => {
 
       if (targetAuthUser) {
         // Usuário já existe — cria membership vinculada
-        const { error: membershipError } = await serviceClient.from("memberships").insert({
+        const { error: membershipError } = await supabaseClient.from("memberships").insert({
           user_id: targetAuthUser.id,
           organization_id: callerOrgId,
           role,
@@ -212,7 +212,7 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Erro ao criar convite", 500, origin);
       }
 
-      const { error: membershipError } = await serviceClient.from("memberships").insert({
+      const { error: membershipError } = await supabaseClient.from("memberships").insert({
         user_id: invitedUser.id,
         organization_id: callerOrgId,
         role,
@@ -254,7 +254,7 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Membro não encontrado na organização", 404, origin);
       }
 
-      const { error: updateError } = await serviceClient
+      const { error: updateError } = await supabaseClient
         .from("memberships")
         .update({ role: newRole })
         .eq("id", targetMembership.id);
@@ -289,7 +289,7 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Solicitação pendente não encontrada", 404, origin);
       }
 
-      const { error: updateError } = await serviceClient
+      const { error: updateError } = await supabaseClient
         .from("memberships")
         .update({ status: "active", accepted_at: new Date().toISOString() })
         .eq("id", targetMembership.id);
@@ -325,7 +325,7 @@ Deno.serve(async (req: Request) => {
       }
 
       // Remove a membership primeiro (devido à FK no profile, se houver)
-      const { error: delError } = await serviceClient
+      const { error: delError } = await supabaseClient
         .from("memberships")
         .delete()
         .eq("id", targetMembership.id);
@@ -333,7 +333,7 @@ Deno.serve(async (req: Request) => {
       if (delError) return errorResponse(delError.message, 500, origin);
 
       // Remove o profile associado, se existir
-      await serviceClient.from("profiles").delete().eq("id", targetUserId);
+      await supabaseClient.from("profiles").delete().eq("id", targetUserId);
 
       return successResponse({ message: "Cadastro rejeitado e removido." }, 200, origin);
     }
@@ -366,7 +366,7 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Membro já está inativo", 409, origin);
       }
 
-      const { error: updateError } = await serviceClient
+      const { error: updateError } = await supabaseClient
         .from("memberships")
         .update({ status: "inactive" })
         .eq("id", targetMembership.id);
@@ -404,7 +404,7 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Membro já está ativo", 409, origin);
       }
 
-      const { error: updateError } = await serviceClient
+      const { error: updateError } = await supabaseClient
         .from("memberships")
         .update({ status: "active", accepted_at: new Date().toISOString() })
         .eq("id", targetMembership.id);
