@@ -124,6 +124,40 @@
           <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
         </button>
         <p class="auth-forgot"><a href="#" id="forgotPasswordLink">Esqueci minha senha</a></p>
+        <p class="auth-signup"><a href="#" id="signUpLink">Não tem uma conta? Criar conta</a></p>
+      </form>
+
+      <!-- Formulário de cadastro de conta -->
+      <form id="signUpForm" class="auth-form" novalidate hidden>
+        <div class="form-field">
+          <label for="signUpEmail">E-mail</label>
+          <input class="control" id="signUpEmail" type="email" autocomplete="email" required placeholder="seu@email.com" aria-describedby="signUpEmailError">
+          <span class="field-error" id="signUpEmailError" aria-live="polite"></span>
+        </div>
+        <div class="form-field">
+          <label for="signUpPassword">Senha</label>
+          <div class="password-field">
+            <input class="control" id="signUpPassword" type="password" autocomplete="new-password" required placeholder="••••••••" minlength="6" aria-describedby="signUpPasswordError">
+            <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+          </div>
+          <span class="field-error" id="signUpPasswordError" aria-live="polite"></span>
+          <small class="field-help">A senha deve ter pelo menos 6 caracteres.</small>
+        </div>
+        <div class="form-field">
+          <label for="signUpConfirmPassword">Confirmar senha</label>
+          <div class="password-field">
+            <input class="control" id="signUpConfirmPassword" type="password" autocomplete="new-password" required placeholder="••••••••" aria-describedby="signUpConfirmPasswordError">
+            <button type="button" class="password-toggle" aria-label="Mostrar/ocultar senha" aria-pressed="false"><span aria-hidden="true">👁</span></button>
+          </div>
+          <span class="field-error" id="signUpConfirmPasswordError" aria-live="polite"></span>
+        </div>
+        <div class="auth-error" id="signUpError" role="alert" aria-live="assertive" hidden></div>
+        <div class="auth-success" id="signUpSuccess" role="status" aria-live="polite" hidden></div>
+        <button type="submit" class="button button-primary button-block" id="signUpSubmit">
+          <span class="button-text">Criar conta</span>
+          <span class="button-loading" hidden><svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="31.4 31.4" stroke-linecap="round"/></svg></span>
+        </button>
+        <p class="auth-back"><a href="#" id="signUpBackToLoginLink">Já tem uma conta? Entrar</a></p>
       </form>
 
       <!-- Formulário de recuperação de senha -->

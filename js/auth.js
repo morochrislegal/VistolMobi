@@ -80,6 +80,22 @@
   }
 
   /**
+   * Cadastro de nova conta (sign-up).
+   * @param {string} email
+   * @param {string} password
+   * @returns {Promise<{user, profile, membership, role, organizationId}|null>}
+   */
+  async function signUp(email, password) {
+    if (!supabase) supabase = await waitForClient();
+    const { data, error } = await supabase.auth.signUp({ email, password });
+    if (error) throw error;
+    // Se o projeto confirmar e-mails automaticamente, getSession enriquece;
+    // caso contrário, o usuário precisa confirmar o e-mail antes de logar.
+    const session = await getSession();
+    return session;
+  }
+
+  /**
    * Logout.
    */
   async function signOut() {
@@ -168,6 +184,7 @@
   window.vistoimobi.auth = {
     getSession,
     signIn,
+    signUp,
     signOut,
     requestPasswordReset,
     updatePassword,

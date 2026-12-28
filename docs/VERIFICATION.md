@@ -47,16 +47,18 @@ Estado final do banco remoto: RLS aplicada em todas as 17 tabelas com 66 policie
 
 | Fluxo | Estado |
 |---|---|
-| Login com senha errada e e-mail inválido | PENDENTE |
-| Recuperação e redefinição de senha | PENDENTE |
-| Sessão persistente após reload e logout | PENDENTE |
-| CRUD de imóvel e vistoria persistindo no banco | PENDENTE |
-| Revisão via RPC por papel revisor | PENDENTE |
-| Duas organizações/navegadores sem vazamento | PENDENTE |
-| Conflito de versão entre duas sessões | PENDENTE |
-| Migração de `localStorage` com backup e limpeza confirmada | PENDENTE |
-| Offline: leitura permitida, nenhuma gravação aparentando sucesso | PENDENTE |
+| Login com senha errada e e-mail inválido | PENDENTE (interface implementada, não testado ao vivo) |
+| Recuperação e redefinição de senha | PENDENTE (interface implementada, não testado ao vivo) |
+| Sessão persistente após reload e logout | PENDENTE (interface implementada, não testado ao vivo) |
+| CRUD de imóvel e vistoria persistindo no banco | PENDENTE (interface implementada, não testado ao vivo) |
+| Revisão via RPC por papel revisor | PENDENTE (interface implementada, não testado ao vivo) |
+| Duas organizações/navegadores sem vazamento | PENDENTE (interface implementada, não testado ao vivo) |
+| Conflito de versão entre duas sessões | PENDENTE (interface implementada, não testado ao vivo) |
+| Migração de `localStorage` com backup e limpeza confirmada | PENDENTE (interface implementada, não testado ao vivo) |
+| Offline: leitura permitida, nenhuma gravação aparentando sucesso | PENDENTE (interface implementada, não testado ao vivo) |
 | GitHub Pages sem 404 e Service Worker ativo | PENDENTE |
+| Cadastro de conta (sign-up) | OK — form de sign-up adicionado ao `index.html`, `signUp()` em `auth.js`, integrado ao `bootstrap.js`; usuário `christianmorochris@gmail.com` criado em `auth.users` |
+| Bootstrap do primeiro admin | OK — organização `VistoImobi`, profile `christianmorochris`, membership `admin/active` criados no remoto |
 
 ## Revisões independentes
 

@@ -5,7 +5,7 @@
 
   const $ = (id) => document.getElementById(id);
   const ROLE_LABELS = { admin: 'Administrador', vistoriador: 'Vistoriador', revisor: 'Revisor' };
-  const forms = () => [$('loginForm'), $('resetRequestForm'), $('updatePasswordForm'), $('noMembershipView')];
+  const forms = () => [$('loginForm'), $('signUpForm'), $('resetRequestForm'), $('updatePasswordForm'), $('noMembershipView')];
 
   let enteredKey = null; // usuário+org já carregados, evita loadState/renderAll duplicados
   let recovering = false;
@@ -170,6 +170,17 @@
       showOnly($('resetRequestForm'));
     });
 
+    $('signUpLink')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      clearMessages();
+      showOnly($('signUpForm'));
+    });
+
+    $('signUpBackToLoginLink')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      showLogin();
+    });
+
     $('backToLoginLink')?.addEventListener('click', (event) => {
       event.preventDefault();
       showLogin();
@@ -191,6 +202,43 @@
         showMessage($('resetError'), toUserMessage(err));
       } finally {
         setLoading($('resetSubmit'), false);
+      }
+    });
+
+    $('signUpForm')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const email = $('signUpEmail')?.value.trim();
+      const password = $('signUpPassword')?.value;
+      const confirmPassword = $('signUpConfirmPassword')?.value;
+      clearMessages();
+      if (!email || !password) {
+        showMessage($('signUpError'), 'Informe e-mail e senha.');
+        return;
+      }
+      if (password.length < 6) {
+        showMessage($('signUpError'), 'A senha deve ter pelo menos 6 caracteres.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        showMessage($('signUpError'), 'As senhas não coincidem.');
+        return;
+      }
+      setLoading($('signUpSubmit'), true);
+      try {
+        const session = await window.vistoimobi.auth.signUp(email, password);
+        showMessage($('signUpSuccess'), 'Conta criada com sucesso!');
+        if ($('signUpPassword')) $('signUpPassword').value = '';
+        if ($('signUpConfirmPassword')) $('signUpConfirmPassword').value = '';
+        if (session) {
+          showMessage($('signUpSuccess'), '');
+          await applySession(session);
+        } else {
+          showMessage($('signUpSuccess'), 'Conta criada. Confirme seu e-mail para entrar.');
+        }
+      } catch (err) {
+        showMessage($('signUpError'), toUserMessage(err));
+      } finally {
+        setLoading($('signUpSubmit'), false);
       }
     });
 
