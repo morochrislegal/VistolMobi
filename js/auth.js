@@ -71,10 +71,19 @@
     if (!supabase) supabase = await waitForClient();
 
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+    if (error) {
+      console.error('[VistoImobi] signInWithPassword falhou:', error);
+      throw error;
+    }
 
     // getSession fará o enriquecimento
-    const session = await getSession();
+    let session;
+    try {
+      session = await getSession();
+    } catch (err) {
+      console.error('[VistoImobi] getSession falhou após login:', err);
+      throw err;
+    }
     if (!session) throw new Error('Sessão não criada após login');
     return session;
   }

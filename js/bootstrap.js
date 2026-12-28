@@ -97,6 +97,7 @@
         } catch (_) { unsubscribe = null; } // realtime é opcional
       }
     } catch (err) {
+      console.error('[VistoImobi] enterApp falhou:', err);
       enteredKey = null;
       showLogin();
       showMessage($('authError'), toUserMessage(err));
@@ -157,6 +158,7 @@
         if ($('authPassword')) $('authPassword').value = '';
         await applySession(session);
       } catch (err) {
+        console.error('[VistoImobi] login falhou:', err);
         showMessage($('authError'), toUserMessage(err));
       } finally {
         setLoading($('authSubmit'), false);
