@@ -78,7 +78,12 @@ Deno.serve(async (req: Request) => {
   const callerOrgId = callerMembership?.organization_id;
   const isCallerAdmin = callerMembership?.role === "admin";
 
-  const body = await req.json();
+  let body: any = {};
+  try {
+    body = await req.json();
+  } catch {
+    // Body vazio ou inválido — não retorna 500, apenas segue sem action
+  }
   const action = body.action;
 
   switch (action) {
