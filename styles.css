@@ -271,7 +271,7 @@ html[data-theme="dark"] .nav-item em { color: var(--accent-hover); background: c
 .role-card p { margin: 0; color: var(--secondary); font-size: 11px; line-height: 1.5; }
 
 /* Team roles grid */
-.team-roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.team-roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
 .role-card { padding: 20px; }
 
 @media (max-width: 720px) {
