@@ -1970,6 +1970,7 @@ async function renderTeam() {
   } catch (error) {
     list.innerHTML = `<div class="hint-card"><strong>Não foi possível carregar a equipe</strong><span>${escapeHTML(error.message)}</span></div>`;
   }
+  await renderPendingSignups();
 }
 async function inviteMember(form) {
   if (!ensureOnline()) return;
@@ -2021,6 +2022,83 @@ async function toggleMemberAccess(userId, toggle) {
     await renderTeam();
   }
 }
+let pendingSignupsCache = [];
+
+/**
+ * Renderiza a seção de solicitações pendentes de auto-cadastro.
+ * Apenas administradores veem esta seção.
+ */
+async function renderPendingSignups() {
+  const container = document.getElementById('pendingSignupsPanel');
+  const list = document.getElementById('pendingSignupsList');
+  if (!container || !list) return;
+  const isAdmin = Boolean(window.vistoimobi?.permissions?.can('manage_team'));
+  if (!isAdmin) {
+    container.classList.add('hidden');
+    return;
+  }
+  container.classList.remove('hidden');
+  list.innerHTML = '<div class="empty-state">Carregando solicitações pendentes…</div>';
+  try {
+    const pendings = await callTeamAdmin({ action: 'list_pending' });
+    pendingSignupsCache = Array.isArray(pendings) ? pendings : [];
+    if (!pendingSignupsCache.length) {
+      list.innerHTML = '<div class="empty-state">Nenhuma solicitação de cadastro pendente.</div>';
+      return;
+    }
+    list.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr><th>SOLICITANTE</th><th>E-MAIL</th><th>SOLICITADO EM</th><th></th></tr></thead><tbody>${pendingSignupsCache.map(item => {
+      const requestedAt = item.created_at ? new Date(item.created_at).toLocaleString('pt-BR') : '—';
+      return `<tr data-signup-id="${escapeHTML(item.user_id || '')}"><td><strong>${escapeHTML(item.full_name || item.email || 'Sem identificação')}</strong></td><td><small>${escapeHTML(item.email || '')}</small></td><td><small>${escapeHTML(requestedAt)}</small></td><td><div class="table-actions"><button class="button button-small button-primary" type="button" data-action="team-approve" data-user-id="${escapeHTML(item.user_id || '')}">Aprovar</button><button class="button button-small button-danger-outline" type="button" data-action="team-reject" data-user-id="${escapeHTML(item.user_id || '')}">Rejeitar</button></div></td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  } catch (error) {
+    list.innerHTML = `<div class="hint-card"><strong>Não foi possível carregar solicitações</strong><span>${escapeHTML(error.message)}</span></div>`;
+  }
+}
+
+/**
+ * Aprova um cadastro pendente, ativando a membership do usuário.
+ */
+async function approveSignup(userId) {
+  if (!ensureOnline()) return;
+  const ok = await confirmDialog({
+    title: 'Aprovar cadastro',
+    message: 'Deseja aprovar esta solicitação de cadastro? O usuário poderá entrar no sistema após a aprovação.',
+    confirmLabel: 'Aprovar',
+    danger: false
+  });
+  if (!ok) return;
+  try {
+    const result = await callTeamAdmin({ action: 'approve', user_id: userId });
+    await renderTeam();
+    await renderPendingSignups();
+    showToast(result?.message || 'Cadastro aprovado.');
+  } catch (error) {
+    showToast(error.message, 6000);
+  }
+}
+
+/**
+ * Rejeita um cadastro pendente, removendo a membership e o profile.
+ */
+async function rejectSignup(userId) {
+  if (!ensureOnline()) return;
+  const ok = await confirmDialog({
+    title: 'Rejeitar cadastro',
+    message: 'Deseja rejeitar esta solicitação de cadastro? O usuário não conseguirá entrar no sistema.',
+    confirmLabel: 'Rejeitar',
+    danger: true
+  });
+  if (!ok) return;
+  try {
+    const result = await callTeamAdmin({ action: 'reject', user_id: userId });
+    await renderTeam();
+    await renderPendingSignups();
+    showToast(result?.message || 'Cadastro rejeitado.');
+  } catch (error) {
+    showToast(error.message, 6000);
+  }
+}
+
 // ===== Dados, backup e demonstração =====
 function formatDateTime(iso) {
   const date = new Date(iso);
@@ -2354,6 +2432,8 @@ document.addEventListener('click', event => {
     case 'legacy-import': importLegacyData(); break;
     case 'legacy-clear': clearLegacyData(); break;
     case 'team-toggle-access': toggleMemberAccess(actionElement.dataset.userId, actionElement.dataset.toggle); break;
+    case 'team-approve': approveSignup(actionElement.dataset.userId); break;
+    case 'team-reject': rejectSignup(actionElement.dataset.userId); break;
     case 'load-demo': loadDemoData(); break;
     case 'remove-demo': removeDemoData(); break;
     case 'clear-all-data': clearAllData(); break;

@@ -49,10 +49,19 @@
       .eq('status', 'active')
       .maybeSingle();
 
+    // Também verifica se existe uma membership pendente (não aprovada ainda)
+    const { data: pendingMembership } = await supabase
+      .from('memberships')
+      .select('id, role, status, organization_id, user_id, created_at')
+      .eq('user_id', user.id)
+      .eq('status', 'pending')
+      .maybeSingle();
+
     const enriched = {
       user,
       profile: profile ?? null,
       membership: membership ?? null,
+      pendingMembership: pendingMembership ?? null,
       role: membership?.role ?? null,
       organizationId: membership?.organization_id ?? null
     };
@@ -88,8 +97,14 @@
     return session;
   }
 
+  // Organização VistoImobi (única organização do sistema)
+  const VISTOIMORG_ID = '02a03bd1-8045-40a1-af06-b69065c26c15';
+
   /**
    * Cadastro de nova conta (sign-up).
+   * Cria o usuário no Supabase Auth, um profile e uma membership com status
+   * 'pending' na organização VistoImobi. O acesso só é liberado após um
+   * administrador aprovar o cadastro na tela "Equipe e acessos".
    * @param {string} email
    * @param {string} password
    * @returns {Promise<{user, profile, membership, role, organizationId}|null>}
@@ -98,6 +113,34 @@
     if (!supabase) supabase = await waitForClient();
     const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) throw error;
+    const user = data.user;
+    if (!user) throw new Error('Usuário não criado');
+
+    // Cria o profile vinculado ao usuário (nome inicial = parte antes do @ do e-mail)
+    const displayName = email.split('@')[0];
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .insert({ id: user.id, full_name: displayName });
+    if (profileError) {
+      console.error('[VistoImobi] signUp: falha ao criar profile:', profileError);
+      throw profileError;
+    }
+
+    // Cria a membership com status 'pending' — aguarda aprovação do admin
+    const { error: membershipError } = await supabase
+      .from('memberships')
+      .insert({
+        user_id: user.id,
+        organization_id: VISTOIMORG_ID,
+        role: 'vistoriador',
+        status: 'pending',
+        invited_at: new Date().toISOString()
+      });
+    if (membershipError) {
+      console.error('[VistoImobi] signUp: falha ao criar membership:', membershipError);
+      throw membershipError;
+    }
+
     // Se o projeto confirmar e-mails automaticamente, getSession enriquece;
     // caso contrário, o usuário precisa confirmar o e-mail antes de logar.
     const session = await getSession();

@@ -1,134 +1,34 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-
-type Client = SupabaseClient<any, "public", any>;
+import { createClient } from "@supabase/supabase-js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-const ALLOWED_ORIGINS = [
-  "https://morochrislegal.github.io",
-  "http://localhost:3000",
-  "http://localhost:5173",
-  "http://localhost:8000",
-  "http://localhost:8080",
-  "http://127.0.0.1:3000",
-  "http://127.0.0.1:5173",
-  "http://127.0.0.1:8000",
-  "http://127.0.0.1:8080",
-];
+const corsHeaders = (origin: string | null) => ({
+  "Access-Control-Allow-Origin": origin || "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+});
 
-const VALID_ROLES = ["admin", "vistoriador", "revisor"] as const;
-const VALID_ACTIONS = ["invite", "accept", "set_role", "disable", "enable", "list"] as const;
-
-type AppRole = (typeof VALID_ROLES)[number];
-type Action = (typeof VALID_ACTIONS)[number];
-
-interface RequestBody {
-  action: Action;
-  email?: string;
-  user_id?: string;
-  role?: AppRole;
-  organization_id?: string;
-}
-
-interface ResponseShape {
-  ok: boolean;
-  data?: unknown;
-  error?: string;
-}
-
-function corsHeaders(origin: string | null): HeadersInit {
-  const headers: Record<string, string> = {
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type",
-    "Access-Control-Allow-Credentials": "true",
-    "Vary": "Origin",
-  };
-  if (origin && ALLOWED_ORIGINS.includes(origin)) {
-    headers["Access-Control-Allow-Origin"] = origin;
-  }
-  return headers;
-}
-
-function jsonResponse(body: ResponseShape, status: number, origin: string | null): Response {
-  return new Response(JSON.stringify(body), {
+const errorResponse = (message: string, status: number, origin: string | null) =>
+  new Response(JSON.stringify({ ok: false, error: message }), {
     status,
     headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
   });
-}
 
-function errorResponse(message: string, status: number, origin: string | null): Response {
-  return jsonResponse({ ok: false, error: message }, status, origin);
-}
-
-function validateEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-
-async function getUserFromToken(token: string) {
-  const userClient = createClient(SUPABASE_URL, ANON_KEY, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
+const successResponse = (data: any, status: number, origin: string | null) =>
+  new Response(JSON.stringify({ ok: true, data }), {
+    status,
+    headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
   });
-  const { data: { user }, error } = await userClient.auth.getUser();
-  if (error || !user) return null;
-  return user;
-}
 
-async function getCallerMembership(userClient: Client, userId: string) {
-  const { data, error } = await userClient
-    .from("memberships")
-    .select("organization_id, role, status")
-    .eq("user_id", userId)
-    .eq("status", "active")
-    .single();
-  if (error || !data) return null;
-  return data;
-}
+const VALID_ROLES = ["admin", "vistoriador", "revisor"];
 
-async function getActiveAdminCount(serviceClient: Client, orgId: string): Promise<number> {
-  const { count, error } = await serviceClient
-    .from("memberships")
-    .select("*", { count: "exact", head: true })
-    .eq("organization_id", orgId)
-    .eq("role", "admin")
-    .eq("status", "active");
-  if (error) return 0;
-  return count ?? 0;
-}
-
-async function auditLog(
-  serviceClient: Client,
-  orgId: string,
-  actorId: string,
-  action: string,
-  entityType: string,
-  entityId: string | null,
-  newData: Record<string, unknown>,
-  oldData: Record<string, unknown> | null = null
-) {
-  const { error } = await serviceClient.from("audit_logs").insert({
-    organization_id: orgId,
-    user_id: actorId,
-    action,
-    entity_type: entityType,
-    entity_id: entityId,
-    new_data: newData,
-    old_data: oldData,
-  });
-  if (error) {
-    console.warn("Audit log insert failed:", error.message);
-  }
-}
-
-async function listAllAuthUsers(
-  serviceClient: Client,
-  targetEmail?: string,
-): Promise<Array<{ id: string; email: string }>> {
+// Lista todos os usuários do Supabase Auth (paginado)
+async function listAllAuthUsers(serviceClient: any) {
   const allUsers: Array<{ id: string; email: string }> = [];
   const pageSize = 1000;
   let page = 1;
-
   while (true) {
     const { data, error } = await serviceClient.auth.admin.listUsers({
       page,
@@ -136,9 +36,7 @@ async function listAllAuthUsers(
     });
     if (error || !data?.users?.length) break;
     for (const u of data.users) {
-      if (!u.email) continue;
-      allUsers.push({ id: u.id, email: u.email });
-      if (targetEmail && u.email.toLowerCase() === targetEmail) return allUsers;
+      if (u.email) allUsers.push({ id: u.id, email: u.email });
     }
     if (data.users.length < pageSize) break;
     page++;
@@ -158,98 +56,112 @@ Deno.serve(async (req: Request) => {
   }
 
   const authHeader = req.headers.get("Authorization");
-  if (!authHeader?.startsWith("Bearer ")) {
-    return errorResponse("Token de autorização ausente", 401, origin);
-  }
-  const token = authHeader.slice(7);
-
-  const user = await getUserFromToken(token);
-  if (!user) {
-    return errorResponse("Token inválido ou expirado", 401, origin);
-  }
-
-  let body: RequestBody;
-  try {
-    body = await req.json();
-  } catch {
-    return errorResponse("Corpo da requisição inválido", 400, origin);
-  }
-
-  if (!body.action || !VALID_ACTIONS.includes(body.action)) {
-    return errorResponse("Ação inválida", 400, origin);
-  }
-
-  const userClient = createClient(SUPABASE_URL, ANON_KEY, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
+  const supabaseClient = createClient(SUPABASE_URL, ANON_KEY, {
+    global: { headers: { Authorization: authHeader! } },
   });
   const serviceClient = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
-  const membership = await getCallerMembership(userClient, user.id);
-  if (!membership && body.action !== "accept") {
-    return errorResponse("Usuário sem organização ativa", 403, origin);
+  // Verifica quem está chamando
+  const { data: { user }, error: userError } = await supabaseClient.auth.getUser();
+  if (userError || !user) {
+    return errorResponse("Não autorizado", 401, origin);
   }
 
-  const callerOrgId = membership?.organization_id;
-  const isCallerAdmin = membership?.role === "admin";
+  // Busca a organização ativa do chamador
+  const { data: callerMembership } = await supabaseClient
+    .from("memberships")
+    .select("organization_id, role, status")
+    .eq("user_id", user.id)
+    .eq("status", "active")
+    .maybeSingle();
 
-  switch (body.action) {
+  const callerOrgId = callerMembership?.organization_id;
+  const isCallerAdmin = callerMembership?.role === "admin";
+
+  const body = await req.json();
+  const action = body.action;
+
+  switch (action) {
+    // ---------------------------------------------------------------
+    // LIST: membros ativos, pendentes e inativos da organização
+    // ---------------------------------------------------------------
+    case "list": {
+      if (!callerOrgId || !isCallerAdmin) {
+        return errorResponse("Apenas administradores podem listar membros", 403, origin);
+      }
+      const { data: members, error } = await serviceClient
+        .from("memberships")
+        .select("id, user_id, role, status, invited_by, invited_at, accepted_at, created_at, profiles(full_name, email)")
+        .eq("organization_id", callerOrgId)
+        .order("created_at", { ascending: false });
+
+      if (error) return errorResponse(error.message, 500, origin);
+
+      const rows = (members || []).map((m: any) => ({
+        id: m.id,
+        user_id: m.user_id,
+        email: m.profiles?.email || "",
+        full_name: m.profiles?.full_name || "",
+        role: m.role,
+        status: m.status,
+        invited_by: m.invited_by,
+        invited_at: m.invited_at,
+        accepted_at: m.accepted_at,
+        created_at: m.created_at,
+      }));
+      return successResponse(rows, 200, origin);
+    }
+
+    // ---------------------------------------------------------------
+    // LIST_PENDING: apenas solicitações de auto-cadastro pendentes
+    // ---------------------------------------------------------------
+    case "list_pending": {
+      if (!callerOrgId || !isCallerAdmin) {
+        return errorResponse("Apenas administradores podem listar solicitações pendentes", 403, origin);
+      }
+      const { data: pendings, error } = await serviceClient
+        .from("memberships")
+        .select("id, user_id, role, status, created_at, profiles(full_name, email)")
+        .eq("organization_id", callerOrgId)
+        .eq("status", "pending")
+        .order("created_at", { ascending: true });
+
+      if (error) return errorResponse(error.message, 500, origin);
+
+      const rows = (pendings || []).map((m: any) => ({
+        id: m.id,
+        user_id: m.user_id,
+        email: m.profiles?.email || "",
+        full_name: m.profiles?.full_name || "",
+        role: m.role,
+        status: m.status,
+        created_at: m.created_at,
+      }));
+      return successResponse(rows, 200, origin);
+    }
+
+    // ---------------------------------------------------------------
+    // INVITE: convida um usuário por e-mail (cria auth user + membership pending)
+    // ---------------------------------------------------------------
     case "invite": {
       if (!callerOrgId || !isCallerAdmin) {
-        return errorResponse("Apenas administradores podem convidar", 403, origin);
+        return errorResponse("Apenas administradores podem convidar membros", 403, origin);
       }
 
-      const email = body.email?.trim().toLowerCase();
-      const role = body.role;
-
-      if (!email || !validateEmail(email)) {
+      const { email, role } = body;
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
         return errorResponse("E-mail inválido", 400, origin);
       }
       if (!role || !VALID_ROLES.includes(role)) {
         return errorResponse("Papel inválido", 400, origin);
       }
 
-      const usersByEmail = await listAllAuthUsers(serviceClient, email);
-      const targetAuthUser = usersByEmail.find((u) => u.email.toLowerCase() === email);
+      // Verifica se o usuário já existe no auth
+      const { data: existingUsers } = await serviceClient.auth.admin.listUsers();
+      const targetAuthUser = existingUsers?.users?.find((u: any) => u.email === email);
 
       if (targetAuthUser) {
-        // Check for existing membership in this org
-        const { data: existingInOrg } = await serviceClient
-          .from("memberships")
-          .select("id, status, role")
-          .eq("user_id", targetAuthUser.id)
-          .eq("organization_id", callerOrgId)
-          .maybeSingle();
-
-        if (existingInOrg) {
-          if (existingInOrg.status !== "pending") {
-            return errorResponse("Usuário já possui membership ativo ou inativo nesta organização", 409, origin);
-          }
-          // Pending invitation exists — update role and resend
-          const { error: upsertError } = await serviceClient
-            .from("memberships")
-            .update({ role, invited_by: user.id, invited_at: new Date().toISOString() })
-            .eq("id", existingInOrg.id);
-          if (upsertError) {
-            return errorResponse("Erro ao atualizar convite pendente", 500, origin);
-          }
-          await auditLog(serviceClient, callerOrgId, user.id, "invite_reinvite", "membership", existingInOrg.id, { email, role });
-          return jsonResponse({ ok: true, data: { message: "Convite reenviado", user_id: targetAuthUser.id } }, 200, origin);
-        }
-
-        // Check if user has active membership in a DIFFERENT organization
-        const { data: activeElsewhere } = await serviceClient
-          .from("memberships")
-          .select("id, organization_id")
-          .eq("user_id", targetAuthUser.id)
-          .eq("status", "active")
-          .neq("organization_id", callerOrgId)
-          .maybeSingle();
-
-        if (activeElsewhere) {
-          return errorResponse("Usuário já possui membership ativo em outra organização", 409, origin);
-        }
-
-        // No membership in this org, and no active membership elsewhere — create new
+        // Usuário já existe — cria membership vinculada
         const { error: membershipError } = await serviceClient.from("memberships").insert({
           user_id: targetAuthUser.id,
           organization_id: callerOrgId,
@@ -258,24 +170,15 @@ Deno.serve(async (req: Request) => {
           invited_by: user.id,
           invited_at: new Date().toISOString(),
         });
-
-        if (membershipError) {
-          if (membershipError.code === "23505") {
-            return errorResponse("Usuário já possui convite ou membership para esta organização", 409, origin);
-          }
-          return errorResponse("Erro ao criar membership", 500, origin);
-        }
-
-        await auditLog(serviceClient, callerOrgId, user.id, "invite", "membership", targetAuthUser.id, { email, role });
-        return jsonResponse({ ok: true, data: { message: "Convite enviado", user_id: targetAuthUser.id } }, 201, origin);
+        if (membershipError) return errorResponse(membershipError.message, 500, origin);
+        return successResponse({ message: "Usuário vinculado à organização." }, 201, origin);
       }
 
-      // User doesn't exist in auth — invite by email
+      // Usuário não existe — convida por e-mail (cria auth user)
       const { data: inviteData, error: inviteError } = await serviceClient.auth.admin.inviteUserByEmail(email);
       if (inviteError) {
         return errorResponse("Erro ao enviar convite", 500, origin);
       }
-
       const invitedUser = inviteData.user;
       if (!invitedUser) {
         return errorResponse("Erro ao criar convite", 500, origin);
@@ -289,43 +192,14 @@ Deno.serve(async (req: Request) => {
         invited_by: user.id,
         invited_at: new Date().toISOString(),
       });
+      if (membershipError) return errorResponse(membershipError.message, 500, origin);
 
-      if (membershipError) {
-        if (membershipError.code === "23505") {
-          return errorResponse("Usuário já possui convite ou membership para esta organização", 409, origin);
-        }
-        return errorResponse("Erro ao criar membership", 500, origin);
-      }
-
-      await auditLog(serviceClient, callerOrgId, user.id, "invite", "membership", invitedUser.id, { email, role });
-      return jsonResponse({ ok: true, data: { message: "Convite enviado", user_id: invitedUser.id } }, 201, origin);
+      return successResponse({ message: "Convite enviado." }, 201, origin);
     }
 
-    case "accept": {
-      const { data: pendingMembership, error: membershipError } = await userClient
-        .from("memberships")
-        .select("id, organization_id, role")
-        .eq("user_id", user.id)
-        .eq("status", "pending")
-        .maybeSingle();
-
-      if (membershipError || !pendingMembership) {
-        return errorResponse("Nenhum convite pendente encontrado", 404, origin);
-      }
-
-      const { error: updateError } = await serviceClient
-        .from("memberships")
-        .update({ status: "active", accepted_at: new Date().toISOString() })
-        .eq("id", pendingMembership.id);
-
-      if (updateError) {
-        return errorResponse("Erro ao aceitar convite", 500, origin);
-      }
-
-      await auditLog(serviceClient, pendingMembership.organization_id, user.id, "accept", "membership", pendingMembership.id, { role: pendingMembership.role });
-      return jsonResponse({ ok: true, data: { message: "Convite aceito", organization_id: pendingMembership.organization_id } }, 200, origin);
-    }
-
+    // ---------------------------------------------------------------
+    // SET_ROLE: altera o papel de um membro
+    // ---------------------------------------------------------------
     case "set_role": {
       if (!callerOrgId || !isCallerAdmin) {
         return errorResponse("Apenas administradores podem alterar papéis", 403, origin);
@@ -341,7 +215,7 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Papel inválido", 400, origin);
       }
 
-      const { data: targetMembership, error: targetError } = await userClient
+      const { data: targetMembership, error: targetError } = await supabaseClient
         .from("memberships")
         .select("id, role, status")
         .eq("user_id", targetUserId)
@@ -352,27 +226,93 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Membro não encontrado na organização", 404, origin);
       }
 
-      if (targetMembership.role === "admin" && newRole !== "admin") {
-        const adminCount = await getActiveAdminCount(serviceClient, callerOrgId);
-        if (adminCount <= 1) {
-          return errorResponse("Não é possível remover o último administrador ativo", 409, origin);
-        }
-      }
-
-      const oldRole = targetMembership.role;
       const { error: updateError } = await serviceClient
         .from("memberships")
-        .update({ role: newRole, updated_at: new Date().toISOString() })
+        .update({ role: newRole })
         .eq("id", targetMembership.id);
 
-      if (updateError) {
-        return errorResponse("Erro ao atualizar papel", 500, origin);
-      }
+      if (updateError) return errorResponse(updateError.message, 500, origin);
 
-      await auditLog(serviceClient, callerOrgId, user.id, "set_role", "membership", targetMembership.id, { new_role: newRole }, { old_role: oldRole });
-      return jsonResponse({ ok: true, data: { message: "Papel atualizado" } }, 200, origin);
+      return successResponse({ message: "Papel atualizado." }, 200, origin);
     }
 
+    // ---------------------------------------------------------------
+    // APPROVE: aprova um cadastro pendente (status → active)
+    // ---------------------------------------------------------------
+    case "approve": {
+      if (!callerOrgId || !isCallerAdmin) {
+        return errorResponse("Apenas administradores podem aprovar cadastros", 403, origin);
+      }
+
+      const targetUserId = body.user_id;
+      if (!targetUserId) {
+        return errorResponse("user_id obrigatório", 400, origin);
+      }
+
+      const { data: targetMembership, error: targetError } = await supabaseClient
+        .from("memberships")
+        .select("id, role, status, organization_id")
+        .eq("user_id", targetUserId)
+        .eq("organization_id", callerOrgId)
+        .eq("status", "pending")
+        .single();
+
+      if (targetError || !targetMembership) {
+        return errorResponse("Solicitação pendente não encontrada", 404, origin);
+      }
+
+      const { error: updateError } = await serviceClient
+        .from("memberships")
+        .update({ status: "active", accepted_at: new Date().toISOString() })
+        .eq("id", targetMembership.id);
+
+      if (updateError) return errorResponse(updateError.message, 500, origin);
+
+      return successResponse({ message: "Cadastro aprovado com sucesso." }, 200, origin);
+    }
+
+    // ---------------------------------------------------------------
+    // REJECT: rejeita um cadastro pendente (remove membership e profile)
+    // ---------------------------------------------------------------
+    case "reject": {
+      if (!callerOrgId || !isCallerAdmin) {
+        return errorResponse("Apenas administradores podem rejeitar cadastros", 403, origin);
+      }
+
+      const targetUserId = body.user_id;
+      if (!targetUserId) {
+        return errorResponse("user_id obrigatório", 400, origin);
+      }
+
+      const { data: targetMembership, error: targetError } = await supabaseClient
+        .from("memberships")
+        .select("id, role, status, organization_id")
+        .eq("user_id", targetUserId)
+        .eq("organization_id", callerOrgId)
+        .eq("status", "pending")
+        .single();
+
+      if (targetError || !targetMembership) {
+        return errorResponse("Solicitação pendente não encontrada", 404, origin);
+      }
+
+      // Remove a membership primeiro (devido à FK no profile, se houver)
+      const { error: delError } = await serviceClient
+        .from("memberships")
+        .delete()
+        .eq("id", targetMembership.id);
+
+      if (delError) return errorResponse(delError.message, 500, origin);
+
+      // Remove o profile associado, se existir
+      await serviceClient.from("profiles").delete().eq("id", targetUserId);
+
+      return successResponse({ message: "Cadastro rejeitado e removido." }, 200, origin);
+    }
+
+    // ---------------------------------------------------------------
+    // DISABLE: desativa um membro (ativa ou inativo → inativo)
+    // ---------------------------------------------------------------
     case "disable": {
       if (!callerOrgId || !isCallerAdmin) {
         return errorResponse("Apenas administradores podem desativar membros", 403, origin);
@@ -383,14 +323,7 @@ Deno.serve(async (req: Request) => {
         return errorResponse("user_id obrigatório", 400, origin);
       }
 
-      if (targetUserId === user.id) {
-        const adminCount = await getActiveAdminCount(serviceClient, callerOrgId);
-        if (adminCount <= 1) {
-          return errorResponse("Não é possível desativar a si mesmo sendo o último administrador", 409, origin);
-        }
-      }
-
-      const { data: targetMembership, error: targetError } = await userClient
+      const { data: targetMembership, error: targetError } = await supabaseClient
         .from("memberships")
         .select("id, role, status")
         .eq("user_id", targetUserId)
@@ -405,43 +338,22 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Membro já está inativo", 409, origin);
       }
 
-      if (targetMembership.role === "admin" && targetMembership.status === "active") {
-        const adminCount = await getActiveAdminCount(serviceClient, callerOrgId);
-        if (adminCount <= 1) {
-          return errorResponse("Não é possível desativar o último administrador ativo", 409, origin);
-        }
-      }
-
-      const oldStatus = targetMembership.status;
       const { error: updateError } = await serviceClient
         .from("memberships")
-        .update({ status: "inactive", updated_at: new Date().toISOString() })
+        .update({ status: "inactive" })
         .eq("id", targetMembership.id);
 
-      if (updateError) {
-        return errorResponse("Erro ao desativar membro", 500, origin);
-      }
+      if (updateError) return errorResponse(updateError.message, 500, origin);
 
-      const isInviteCancellation = oldStatus === "pending";
-      await auditLog(
-        serviceClient,
-        callerOrgId,
-        user.id,
-        isInviteCancellation ? "invite_cancel" : "disable",
-        "membership",
-        targetMembership.id,
-        { status: "inactive" },
-        { status: oldStatus },
-      );
-      return jsonResponse({
-        ok: true,
-        data: { message: isInviteCancellation ? "Convite cancelado" : "Membro desativado" },
-      }, 200, origin);
+      return successResponse({ message: "Membro desativado." }, 200, origin);
     }
 
+    // ---------------------------------------------------------------
+    // ENABLE: reativa um membro (inativo ou pendente → active)
+    // ---------------------------------------------------------------
     case "enable": {
       if (!callerOrgId || !isCallerAdmin) {
-        return errorResponse("Apenas administradores podem ativar membros", 403, origin);
+        return errorResponse("Apenas administradores podem reativar membros", 403, origin);
       }
 
       const targetUserId = body.user_id;
@@ -449,7 +361,7 @@ Deno.serve(async (req: Request) => {
         return errorResponse("user_id obrigatório", 400, origin);
       }
 
-      const { data: targetMembership, error: targetError } = await userClient
+      const { data: targetMembership, error: targetError } = await supabaseClient
         .from("memberships")
         .select("id, role, status")
         .eq("user_id", targetUserId)
@@ -464,74 +376,17 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Membro já está ativo", 409, origin);
       }
 
-      if (targetMembership.status === "pending") {
-        return errorResponse("Convite ainda pendente — o usuário deve aceitar primeiro", 409, origin);
-      }
-
-      const oldStatus = targetMembership.status;
       const { error: updateError } = await serviceClient
         .from("memberships")
-        .update({ status: "active", updated_at: new Date().toISOString() })
+        .update({ status: "active", accepted_at: new Date().toISOString() })
         .eq("id", targetMembership.id);
 
-      if (updateError) {
-        return errorResponse("Erro ao ativar membro", 500, origin);
-      }
+      if (updateError) return errorResponse(updateError.message, 500, origin);
 
-      await auditLog(serviceClient, callerOrgId, user.id, "enable", "membership", targetMembership.id, { status: "active" }, { status: oldStatus });
-      return jsonResponse({ ok: true, data: { message: "Membro ativado" } }, 200, origin);
-    }
-
-    case "list": {
-      if (!callerOrgId || !isCallerAdmin) {
-        return errorResponse("Apenas administradores podem listar membros", 403, origin);
-      }
-
-      const { data: memberships, error: listError } = await userClient
-        .from("memberships")
-        .select("user_id, role, status, invited_at, accepted_at, invited_by")
-        .eq("organization_id", callerOrgId)
-        .order("created_at", { ascending: true });
-
-      if (listError) {
-        return errorResponse("Erro ao listar membros", 500, origin);
-      }
-
-      const userIds = memberships.map((m) => m.user_id).filter(Boolean);
-      let emailMap: Record<string, string> = {};
-
-      if (userIds.length > 0) {
-        const allAuthUsers = await listAllAuthUsers(serviceClient);
-        for (const u of allAuthUsers) {
-          if (userIds.includes(u.id)) {
-            emailMap[u.id] = u.email;
-          }
-        }
-      }
-
-      const { data: profiles } = await userClient
-        .from("profiles")
-        .select("id, full_name, avatar_url")
-        .in("id", userIds);
-
-      const profileMap = new Map((profiles ?? []).map((p) => [p.id, p]));
-
-      const enriched = memberships.map((m) => ({
-        user_id: m.user_id,
-        email: emailMap[m.user_id] ?? null,
-        full_name: profileMap.get(m.user_id)?.full_name ?? null,
-        avatar_url: profileMap.get(m.user_id)?.avatar_url ?? null,
-        role: m.role,
-        status: m.status,
-        invited_at: m.invited_at,
-        accepted_at: m.accepted_at,
-        invited_by: m.invited_by,
-      }));
-
-      return jsonResponse({ ok: true, data: enriched }, 200, origin);
+      return successResponse({ message: "Membro reativado." }, 200, origin);
     }
 
     default:
-      return errorResponse("Ação não implementada", 400, origin);
+      return errorResponse("Ação desconhecida", 400, origin);
   }
 });
